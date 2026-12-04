@@ -13,23 +13,23 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **0 / 68**
+Progreso: **3 / 68**
 
 ---
 
 ## M00 — Preparación ⭐
 
-- [ ] **M00-T01 · Instalar el entorno.** `brew install go golangci-lint golang-migrate`. Verifica
+- [x] **M00-T01 · Instalar el entorno.** `brew install go golangci-lint golang-migrate`. Verifica
   `go version` (1.27 o superior), `golangci-lint --version` (v2), `migrate -version`. Configura tu editor con
   `gopls` (VS Code: extensión "Go"; JetBrains: GoLand o plugin Go).
   - ✅ Pega en el PR de M00-T03 la salida de los tres comandos.
 - [ ] **M00-T02 · Tour of Go.** Completa *Basics*, *Methods and interfaces* y *Generics* de
   <https://go.dev/tour/>. Guarda en `katas/tour/` 3 ejercicios que te hayan costado (con tu solución).
   - ✅ Los 3 ejercicios compilan y tienen una prueba `_test.go` cada uno.
-- [ ] **M00-T03 · Inicializar el módulo.** `go mod init github.com/1franky/nexora-api-go`, crea
+- [x] **M00-T03 · Inicializar el módulo.** `go mod init github.com/1franky/nexora-api-go`, crea
   `cmd/api/main.go` que imprima `nexora-api-go arrancando` y termina. `make run` debe ejecutarlo.
   - ✅ `go build ./...` y `go vet ./...` pasan; el CI de GitHub corre en verde por primera vez.
-- [ ] **M00-T04 · Levantar la base.** `make db-up`, conéctate con `make db-psql` (o TablePlus a
+- [x] **M00-T04 · Levantar la base.** `make db-up`, conéctate con `make db-psql` (o TablePlus a
   `localhost:5433`) y responde en el PR, con la consulta SQL que usaste: ¿cuál es el saldo de
   "Nómina BBVA"? ¿cuántas cuotas PENDING tiene el plan de Liverpool?
   - ✅ Consultas correctas en la descripción del PR (puede ser el mismo PR que M00-T03).

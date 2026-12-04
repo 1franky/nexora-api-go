@@ -66,7 +66,7 @@ Se califica de 0 a 10 y se registra abajo.
 
 | Fecha | Tarea | PR | Rondas | Corr. | Idiom. | Errores | Pruebas | Diseño | Total | Notas |
 |---|---|---|---|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — | — | — | — | Aún no hay entregas |
+| 2026-12-03 | M00-T01 + T03 + T04 | [#1](https://github.com/1franky/nexora-api-go/pull/1) | 1 | 3 | 3 | n/a | n/a | 3 | 9/12 → **15/20** | Respuestas SQL correctas. Mejorar: buscar por id (no por nombre), comentario de paquete descriptivo, llenar ID y "Qué aprendí" en el PR |
 
 ### Cierres de módulo
 
@@ -76,4 +76,6 @@ Se califica de 0 a 10 y se registra abajo.
 
 ### Nivel actual
 
-🌱 **Gopher aprendiz** (sin entregas todavía)
+🌳 **Gopher intermedio** — promedio 15/20 con 1 entrega (todavía poco representativo).
+
+Nota: los criterios que no aplican a una tarea se marcan *n/a* y el total se escala a 20.
