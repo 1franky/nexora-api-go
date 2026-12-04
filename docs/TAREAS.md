@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **3 / 68**
+Progreso: **4 / 68**
 
 ---
 
@@ -36,7 +36,7 @@ Progreso: **3 / 68**
 
 ## M01 — Hola HTTP ⭐
 
-- [ ] **M01-T01 · Configuración.** Paquete `internal/platform/config` con `Load() (Config, error)`
+- [x] **M01-T01 · Configuración.** Paquete `internal/platform/config` con `Load() (Config, error)`
   que lee de entorno: `SERVER_PORT` (default 3015), `DATABASE_URL`, `JWT_SECRET`,
   `JWT_ACCESS_TOKEN_TTL_MINUTES` (15), `JWT_REFRESH_TOKEN_TTL_DAYS` (30), `CORS_ALLOWED_ORIGINS`
   (lista separada por comas). Variables nuevas se irán agregando en módulos posteriores.

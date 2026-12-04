@@ -67,6 +67,7 @@ Se califica de 0 a 10 y se registra abajo.
 | Fecha | Tarea | PR | Rondas | Corr. | Idiom. | Errores | Pruebas | Diseño | Total | Notas |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-03 | M00-T01 + T03 + T04 | [#1](https://github.com/1franky/nexora-api-go/pull/1) | 1 | 3 | 3 | n/a | n/a | 3 | 9/12 → **15/20** | Respuestas SQL correctas. Mejorar: buscar por id (no por nombre), comentario de paquete descriptivo, llenar ID y "Qué aprendí" en el PR |
+| 2026-12-04 | M01-T01 | [#2](https://github.com/1franky/nexora-api-go/pull/2) | 1 | 3 | 3 | 3 | 2 | 3 | **14/20** · asistida | Mergeado sin corregir la ronda 1. Deuda: `CustomValues` usa valores iguales al default (6 de 7 mutaciones sobreviven), falta caso de varios errores, TTL 0, puerto 65535, APP_ENV=prod, decidir CORS `" , ,"` |
 
 ### Cierres de módulo
 
@@ -76,6 +77,6 @@ Se califica de 0 a 10 y se registra abajo.
 
 ### Nivel actual
 
-🌳 **Gopher intermedio** — promedio 15/20 con 1 entrega (todavía poco representativo).
+🌳 **Gopher intermedio** — promedio 14.5/20 con 2 entregas (15, 14). Foco: pruebas que detecten errores, no solo cobertura.
 
 Nota: los criterios que no aplican a una tarea se marcan *n/a* y el total se escala a 20.
