@@ -1,0 +1,38 @@
+# golangci-lint v2. Linters elegidos para APRENDER: cada aviso es una lección.
+version: "2"
+
+linters:
+  default: standard        # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose            # cerrar resp.Body de http.Client
+    - contextcheck         # propagar el context recibido
+    - errorlint            # errors.Is/As en vez de == y type assertions
+    - gocritic             # estilo y bugs comunes
+    - gosec                # seguridad (SQL, crypto, permisos)
+    - nilerr               # devolver nil cuando había un error
+    - noctx                # peticiones HTTP sin context
+    - revive               # estilo idiomático (sucesor de golint)
+    - rowserrcheck         # revisar rows.Err()
+    - sqlclosecheck        # cerrar rows
+    - unconvert            # conversiones innecesarias
+    - unparam              # parámetros que nunca cambian
+    - wrapcheck            # envolver errores de otros paquetes con contexto
+  settings:
+    wrapcheck:
+      ignore-package-globs:
+        - github.com/1franky/nexora-api-go/*
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [gosec, wrapcheck, unparam]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/1franky/nexora-api-go

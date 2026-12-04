@@ -1,0 +1,79 @@
+# Evaluación
+
+Cómo reviso cada PR y cómo vas avanzando de nivel.
+
+## 1. Proceso de revisión
+
+Cuando me digas **"revisa el PR #N"**:
+
+1. Leo la tarea en `TAREAS.md` y el diff completo (`gh pr diff N`).
+2. Bajo la rama y corro `make check` y, si aplica, `scripts/paridad.sh` contra Kotlin.
+3. Dejo comentarios en el PR (como comentario de revisión; al ser tu propio repo, GitHub no me
+   deja "aprobar" ni "pedir cambios", así que el veredicto va en el texto):
+   - 🔴 **Bloqueante** — bug, regla de negocio incumplida, rompe paridad o seguridad. Hay que corregir.
+   - 🟡 **Sugerencia** — más idiomático, más claro o más simple. Corrígelo o defiende tu versión.
+   - 🟢 **Bien hecho** — lo que vale la pena repetir.
+   - 📚 **Para aprender** — explicación de un concepto de Go relacionado (no requiere acción).
+4. Califico con la rúbrica (abajo) y dejo la nota en el PR.
+5. Cuando lo mergeas, la registro en la bitácora de este archivo.
+
+Re-revisión: cuando corrijas, dime "listo #N" y reviso solo lo que cambió. La nota final es la
+de la última revisión, pero la bitácora guarda cuántas rondas hicieron falta.
+
+## 2. Rúbrica (por PR)
+
+Cinco criterios, cada uno de **1 a 4**. Total máximo: **20**.
+
+| Criterio | 1 — Inicial | 2 — En progreso | 3 — Sólido | 4 — Ejemplar |
+|---|---|---|---|---|
+| **Correctitud** | No cumple los criterios de aceptación | Cumple el camino feliz, fallan casos borde | Cumple todo; paridad OK | Además encontró/documentó casos que Kotlin no cubría |
+| **Go idiomático** | Kotlin escrito con sintaxis de Go | Funciona pero pelea con el lenguaje (getters, herencia simulada, `panic`) | Nombres, paquetes, errores e interfaces al estilo Go | Código que podría estar en la stdlib |
+| **Manejo de errores** | Errores ignorados (`_ =`) o `panic` | Se propagan pero sin contexto | Envueltos con `%w` y contexto útil; traducidos bien a HTTP | Además los mensajes ayudan a depurar sin filtrar datos internos |
+| **Pruebas** | Sin pruebas | Solo camino feliz | Tabla con casos borde; integración donde hay BD | Pruebas que documentan el comportamiento; reloj/red falsos; `-race` |
+| **Diseño y legibilidad** | Difícil de seguir | Funciones largas, responsabilidades mezcladas | Capas claras (handler/servicio/repo), funciones cortas | Simple de verdad: nada sobra, nada falta |
+
+Penalizaciones (se restan del total):
+
+- −2 si `make check` estaba en rojo al pedir la revisión.
+- −2 si el PR mezcla varias tareas.
+- La tarea se marca **asistida** (sin penalización numérica) si te di la solución en lugar de pistas.
+
+## 3. Niveles
+
+Tu nivel sale del promedio de las últimas 5 notas y de las revisiones de cierre de módulo.
+
+| Nivel | Promedio | Qué significa |
+|---|---|---|
+| 🌱 Gopher aprendiz | < 10 | Estás aprendiendo la sintaxis |
+| 🌿 Gopher junior | 10 – 13 | Escribes Go que funciona |
+| 🌳 Gopher intermedio | 14 – 16 | Escribes Go que otros gophers entienden sin esfuerzo |
+| 🏔️ Gopher senior | 17 – 18 | Diseñas paquetes e interfaces con criterio |
+| 🚀 Gopher experto | ≥ 19 | Tu código enseña |
+
+## 4. Revisión de cierre de módulo
+
+Al terminar cada módulo te hago:
+
+- 3–5 preguntas conceptuales sobre lo nuevo del módulo (ej. *"¿qué pasa si no llamas
+  `rows.Close()`?"*), respondidas en el chat sin ver la documentación.
+- Una **kata** de 15–30 min, independiente de Nexora, en `katas/<módulo>/`.
+
+Se califica de 0 a 10 y se registra abajo.
+
+## 5. Bitácora
+
+### PRs
+
+| Fecha | Tarea | PR | Rondas | Corr. | Idiom. | Errores | Pruebas | Diseño | Total | Notas |
+|---|---|---|---|---|---|---|---|---|---|---|
+| — | — | — | — | — | — | — | — | — | — | Aún no hay entregas |
+
+### Cierres de módulo
+
+| Fecha | Módulo | Preguntas | Kata | Nota | Comentario |
+|---|---|---|---|---|---|
+| — | — | — | — | — | — |
+
+### Nivel actual
+
+🌱 **Gopher aprendiz** (sin entregas todavía)

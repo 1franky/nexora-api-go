@@ -1,0 +1,52 @@
+# Base de datos de desarrollo de nexora-api-go: Postgres 16 con el MISMO
+# esquema que nexora-api (db/migrations) y datos de prueba (db/seed).
+#
+# A diferencia del compose de nexora-api, aquí Postgres SÍ se publica al
+# host (solo en 127.0.0.1) para que la API en Go — que corre con `go run`
+# en tu Mac — y tus herramientas (psql, TablePlus, DBeaver) se conecten.
+#
+#   make db-up       levanta la base (la primera vez aplica esquema + datos)
+#   make db-reset    borra el volumen y vuelve a sembrar todo desde cero
+#   make db-psql     abre psql dentro del contenedor
+services:
+  postgres:
+    image: 'postgres:16-alpine'
+    container_name: nexora-go-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nexora}
+      POSTGRES_USER: ${POSTGRES_USER:-nexora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexora}
+      # Las fechas relativas del seed (CURRENT_DATE) y now() se evalúan en hora de México,
+      # igual que ScheduledChargeService (zona America/Mexico_City).
+      TZ: America/Mexico_City
+      PGTZ: America/Mexico_City
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - 'nexora-go-postgres-data:/var/lib/postgresql/data'
+      - './db/init:/docker-entrypoint-initdb.d:ro'
+      - './db/migrations:/migrations:ro'
+      - './db/seed:/seed:ro'
+    healthcheck:
+      # Por TCP (-h 127.0.0.1) y no por socket: mientras corre db/init, Postgres usa un
+      # servidor temporal que solo escucha en el socket. Así "healthy" significa
+      # "esquema y datos de prueba ya cargados".
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-nexora} -d ${POSTGRES_DB:-nexora}']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Cliente web opcional para explorar la base: `docker compose --profile tools up -d`
+  # y abre http://localhost:8081 (servidor: postgres, usuario/clave/base: nexora).
+  adminer:
+    image: 'adminer:latest'
+    container_name: nexora-go-adminer
+    profiles: ['tools']
+    ports:
+      - '127.0.0.1:8081:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  nexora-go-postgres-data:

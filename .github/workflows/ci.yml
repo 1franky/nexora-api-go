@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Hasta la tarea M00-T03 no existe go.mod: el CI pasa sin hacer nada.
+      - name: ¿Hay código Go?
+        id: detect
+        run: |
+          if [ -f go.mod ]; then echo "go=true" >> "$GITHUB_OUTPUT"; else echo "go=false" >> "$GITHUB_OUTPUT"; echo "Sin go.mod todavía"; fi
+
+      - uses: actions/setup-go@v7
+        if: steps.detect.outputs.go == 'true'
+        with:
+          go-version-file: go.mod
+
+      - name: Formato (gofmt)
+        if: steps.detect.outputs.go == 'true'
+        run: test -z "$(gofmt -l .)" || (echo "Corre 'make fmt'. Archivos sin formato:"; gofmt -l .; exit 1)
+
+      - name: go vet
+        if: steps.detect.outputs.go == 'true'
+        run: go vet ./...
+
+      - name: golangci-lint
+        if: steps.detect.outputs.go == 'true'
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15
+
+      # Las pruebas de integración usan testcontainers: Docker ya viene en ubuntu-latest.
+      - name: Pruebas (con detector de carreras)
+        if: steps.detect.outputs.go == 'true'
+        run: go test -race -count=1 -coverprofile=coverage.out ./...
+
+      - name: Cobertura
+        if: steps.detect.outputs.go == 'true'
+        run: go tool cover -func=coverage.out | tail -1
+
+  seed:
+    # Verifica que el esquema + datos de prueba sigan cargando sin errores.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Levantar Postgres con esquema y datos de prueba
+        run: docker compose up -d --wait postgres
+      - name: Comprobar datos
+        run: |
+          docker exec nexora-go-postgres psql -U nexora -d nexora -v ON_ERROR_STOP=1 -tAc \
+            "SELECT 'usuarios=' || count(*) FROM users" | grep -q 'usuarios=3'
+          docker exec nexora-go-postgres psql -U nexora -d nexora -tAc "SELECT version FROM schema_migrations"

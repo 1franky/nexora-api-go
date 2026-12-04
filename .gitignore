@@ -1,0 +1,25 @@
+# Binarios y artefactos
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+*.prof
+
+# Entorno local (secretos)
+.env
+.env.*
+!.env.example
+
+# e.firma / certificados: NUNCA al repo (M15)
+*.cer
+*.key
+*.pfx
+*.p12
+
+# Editores / SO
+.idea/
+.vscode/
+*.swp
+.DS_Store
