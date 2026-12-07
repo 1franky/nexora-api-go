@@ -32,3 +32,34 @@ func TestNewServer(t *testing.T) {
 		t.Errorf("GET /actuator/health: code = %d, want %d", rec.Code, http.StatusOK)
 	}
 }
+
+// TODO(tú) [M01-T03] TestRun_ShutdownOnCancel — el apagado limpio, probado.
+//
+//  1. cfg := config.Config{ServerPort: 0}. Puerto 0 = "el sistema elige uno
+//     libre": así la prueba nunca choca con tu `make run` ni con el CI.
+//     (config.Load rechaza 0, pero aquí armas el struct a mano.)
+//  2. ctx, cancel := context.WithCancel(t.Context())
+//  3. Corre run(ctx, cfg) en una goroutine y manda su error a un canal.
+//  4. cancel() → simula el Ctrl+C.
+//  5. select:
+//     - err := <-errCh → debe ser nil (apagado limpio).
+//     - <-time.After(2 * time.Second) → t.Fatal("run no terminó"): una
+//       prueba que se cuelga es peor que una que falla.
+//
+// Extra (recomendado): un caso de error de arranque. Ocupa un puerto con
+// net.Listen("tcp", "127.0.0.1:0"), pásale ese mismo puerto a run y espera
+// que devuelva error SIN cancelar ctx. Pista: l.Addr().(*net.TCPAddr).Port.
+//
+// Mutaciones que esta prueba debe detectar:
+//   - run que ignora ctx (nunca regresa) → timeout.
+//   - run que devuelve http.ErrServerClosed como si fuera un error real.
+
+// TODO(tú) [M01-T03] TestNewLogger — tabla {appEnv, ¿JSON?}.
+//
+//	var buf bytes.Buffer
+//	newLogger(tt.appEnv, &buf).Info("hola", "k", "v")
+//
+// Para "prod" la línea debe ser JSON válido (json.Valid(buf.Bytes())).
+// Para "dev" no (o: contiene `msg=hola`). Gracias a que newLogger recibe un
+// io.Writer, la prueba no tiene que capturar os.Stdout. Esa es la razón del
+// parámetro: "accept interfaces".
