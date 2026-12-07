@@ -1,9 +1,17 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/1franky/nexora-api-go/internal/platform/config"
 )
@@ -33,33 +41,117 @@ func TestNewServer(t *testing.T) {
 	}
 }
 
-// TODO(tú) [M01-T03] TestRun_ShutdownOnCancel — el apagado limpio, probado.
-//
-//  1. cfg := config.Config{ServerPort: 0}. Puerto 0 = "el sistema elige uno
-//     libre": así la prueba nunca choca con tu `make run` ni con el CI.
-//     (config.Load rechaza 0, pero aquí armas el struct a mano.)
-//  2. ctx, cancel := context.WithCancel(t.Context())
-//  3. Corre run(ctx, cfg) en una goroutine y manda su error a un canal.
-//  4. cancel() → simula el Ctrl+C.
-//  5. select:
-//     - err := <-errCh → debe ser nil (apagado limpio).
-//     - <-time.After(2 * time.Second) → t.Fatal("run no terminó"): una
-//       prueba que se cuelga es peor que una que falla.
-//
-// Extra (recomendado): un caso de error de arranque. Ocupa un puerto con
-// net.Listen("tcp", "127.0.0.1:0"), pásale ese mismo puerto a run y espera
-// que devuelva error SIN cancelar ctx. Pista: l.Addr().(*net.TCPAddr).Port.
-//
-// Mutaciones que esta prueba debe detectar:
-//   - run que ignora ctx (nunca regresa) → timeout.
-//   - run que devuelve http.ErrServerClosed como si fuera un error real.
+func TestRun(t *testing.T) {
+	t.Run("apagado limpio al cancelar el contexto", func(t *testing.T) {
+		cfg := config.Config{
+			ServerPort: 0,
+		}
 
-// TODO(tú) [M01-T03] TestNewLogger — tabla {appEnv, ¿JSON?}.
-//
-//	var buf bytes.Buffer
-//	newLogger(tt.appEnv, &buf).Info("hola", "k", "v")
-//
-// Para "prod" la línea debe ser JSON válido (json.Valid(buf.Bytes())).
-// Para "dev" no (o: contiene `msg=hola`). Gracias a que newLogger recibe un
-// io.Writer, la prueba no tiene que capturar os.Stdout. Esa es la razón del
-// parámetro: "accept interfaces".
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- run(ctx, cfg)
+		}()
+
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+
+		select {
+		case err := <-errCh:
+			if err != nil {
+				t.Fatalf("run() = %v, want nil", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("run no terminó tras cancelar el contexto")
+		}
+	})
+
+	t.Run("error de arranque cuando el puerto ya está ocupado", func(t *testing.T) {
+		var lc net.ListenConfig
+		ln, err := lc.Listen(t.Context(), "tcp", ":0")
+		if err != nil {
+			t.Fatalf("listen tcp: %v", err)
+		}
+		defer func() {
+			_ = ln.Close()
+		}()
+
+		tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+		if !ok {
+			t.Fatalf("ln.Addr() es %T, want *net.TCPAddr", ln.Addr())
+		}
+
+		cfg := config.Config{
+			ServerPort: tcpAddr.Port,
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- run(ctx, cfg)
+		}()
+
+		select {
+		case err := <-errCh:
+			if err == nil {
+				t.Fatal("run() = nil, want error (puerto ocupado)")
+			}
+			if !errors.Is(err, syscall.EADDRINUSE) {
+				t.Errorf("run() = %v, want un error que envuelva EADDRINUSE", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("run no reportó el error de arranque en 2 s")
+		}
+	})
+}
+
+func TestNewLogger(t *testing.T) {
+	tests := []struct {
+		name     string
+		appEnv   string
+		wantJSON bool
+		wantMsg  string
+	}{
+		{
+			name:     "prod usa formato JSON",
+			appEnv:   "prod",
+			wantJSON: true,
+			wantMsg:  `"msg":"hola"`,
+		},
+		{
+			name:     "dev usa formato texto",
+			appEnv:   "dev",
+			wantJSON: false,
+			wantMsg:  "msg=hola",
+		},
+		{
+			name:     "vacío usa formato texto",
+			appEnv:   "",
+			wantJSON: false,
+			wantMsg:  "msg=hola",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			logger := newLogger(tt.appEnv, &buf)
+			logger.Info("hola", "k", "v")
+
+			line := strings.TrimSpace(buf.String())
+			if line == "" {
+				t.Fatal("el logger no escribió nada")
+			}
+			if got := json.Valid([]byte(line)); got != tt.wantJSON {
+				t.Fatalf("appEnv=%q: json.Valid = %v, want %v; línea: %s", tt.appEnv, got, tt.wantJSON, line)
+			}
+			if !strings.Contains(line, tt.wantMsg) {
+				t.Errorf("appEnv=%q: línea = %s, want que contenga %q", tt.appEnv, line, tt.wantMsg)
+			}
+		})
+	}
+}

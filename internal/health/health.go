@@ -14,11 +14,6 @@ type response struct {
 }
 
 // Register añade al mux la ruta GET /actuator/health.
-//
-// [Revisión] revive exige que el comentario EMPIECE con "Register " (el
-// nombre seguido de un espacio y texto en la MISMA línea): así go doc lo
-// muestra como una frase. Antes tenías "// Register" solo en una línea y el
-// resto abajo, por eso seguía fallando. (También corregí "handdler".)
 func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /actuator/health", handleHealth)
 }
