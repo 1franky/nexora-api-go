@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **4 / 68**
+Progreso: **5 / 68**
 
 ---
 
@@ -42,7 +42,7 @@ Progreso: **4 / 68**
   (lista separada por comas). Variables nuevas se irán agregando en módulos posteriores.
   - ✅ Error claro si falta una obligatoria o si `JWT_SECRET` tiene < 32 bytes.
   - ✅ Prueba en tabla con `t.Setenv` cubriendo defaults, valores inválidos y lista de orígenes.
-- [ ] **M01-T02 · Servidor y health.** `GET /actuator/health` → `200 {"groups":["liveness","readiness"],"status":"UP"}`.
+- [x] **M01-T02 · Servidor y health.** `GET /actuator/health` → `200 {"groups":["liveness","readiness"],"status":"UP"}`.
   Rutas registradas con patrones de Go 1.22 (`"GET /actuator/health"`).
   - ✅ Prueba con `httptest`. Un `POST /actuator/health` responde 405.
 - [ ] **M01-T03 · Apagado limpio.** Con Ctrl+C el servidor deja de aceptar conexiones, espera
