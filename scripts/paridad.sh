@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Compara la respuesta de una ruta entre el API Kotlin (referencia) y el API Go.
 #
+#   ./scripts/paridad.sh GET /actuator/health              # ruta pública: sin login
 #   ./scripts/paridad.sh GET /api/v1/categories
 #   ./scripts/paridad.sh GET /api/v1/accounts/summary beto@nexora.test
 #   ./scripts/paridad.sh POST /api/v1/categories ana@nexora.test '{"name":"X","type":"EXPENSE"}'
 #
 # Hace login con el usuario indicado (default: Ana) en AMBAS APIs, pide la misma
-# ruta y muestra el diff del JSON normalizado (claves ordenadas, sin `timestamp`).
+# ruta y muestra el diff del status, el Content-Type y el JSON normalizado
+# (claves ordenadas, sin `timestamp`).
+# Las rutas públicas (/actuator/*, /api/v1/auth/*) van sin login; para forzar una
+# petición anónima en cualquier otra ruta, pasa "-" como EMAIL.
 # Cuidado: con POST/PUT/DELETE la operación se ejecuta DOS veces (una por API).
 #
 # Variables: KOTLIN_URL (default http://localhost:3005), GO_URL (default http://localhost:3015).
@@ -27,21 +31,30 @@ login() {
         -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken
 }
 
-call() { # base_url token -> imprime "STATUS\nJSON normalizado"
-    local args=(-s -o /tmp/paridad.$$ -w '%{http_code}' -X "$METHOD" "$1$PATH_" -H "Authorization: Bearer $2")
+call() { # base_url token -> imprime "HTTP status", "Content-Type" y el JSON normalizado
+    local out
+    out=$(mktemp)
+    local args=(-s -o "$out" -w '%{http_code}\n%{content_type}' -X "$METHOD" "$1$PATH_")
+    [[ -n "$2" ]] && args+=(-H "Authorization: Bearer $2")
     [[ -n "$BODY" ]] && args+=(-H 'Content-Type: application/json' -d "$BODY")
-    local status
-    status=$(curl "${args[@]}")
-    echo "HTTP $status"
-    if [[ -s /tmp/paridad.$$ ]]; then
-        jq -S 'walk(if type == "object" then del(.timestamp) else . end)' /tmp/paridad.$$ 2>/dev/null \
-            || cat /tmp/paridad.$$
+    local meta
+    meta=$(curl "${args[@]}") || { echo "Sin respuesta de $1"; rm -f "$out"; return; }
+    echo "HTTP ${meta%%$'\n'*}"
+    echo "Content-Type: ${meta#*$'\n'}"
+    if [[ -s "$out" ]]; then
+        jq -S 'walk(if type == "object" then del(.timestamp) else . end)' "$out" 2>/dev/null \
+            || cat "$out"
     fi
-    rm -f /tmp/paridad.$$
+    rm -f "$out"
 }
 
-kt_token=$(login "$KOTLIN_URL") || { echo "No pude hacer login en Kotlin ($KOTLIN_URL). ¿Corriste make kotlin-up?"; exit 1; }
-go_token=$(login "$GO_URL")     || { echo "No pude hacer login en Go ($GO_URL). ¿Está corriendo make run?"; exit 1; }
+kt_token="" go_token=""
+if [[ "$EMAIL" == "-" || "$PATH_" == /actuator/* || "$PATH_" == /api/v1/auth/* ]]; then
+    EMAIL="anónimo"
+else
+    kt_token=$(login "$KOTLIN_URL") || { echo "No pude hacer login en Kotlin ($KOTLIN_URL). ¿Corriste make kotlin-up?"; exit 1; }
+    go_token=$(login "$GO_URL")     || { echo "No pude hacer login en Go ($GO_URL). ¿Está corriendo make run?"; exit 1; }
+fi
 
 if diff -u --label "kotlin $METHOD $PATH_" --label "go $METHOD $PATH_" \
         <(call "$KOTLIN_URL" "$kt_token") <(call "$GO_URL" "$go_token"); then
