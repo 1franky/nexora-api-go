@@ -1,34 +1,120 @@
 package health
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
-// [Esqueleto M01-T02] Prueba en tabla del endpoint de health.
-//
-// Idea: arma un mux nuevo, llama a Register y hazle peticiones FALSAS con
-// net/http/httptest, sin abrir ningún puerto:
-//
-//	req := httptest.NewRequest(método, ruta, nil)
-//	rec := httptest.NewRecorder()   // un ResponseWriter que guarda todo
-//	mux.ServeHTTP(rec, req)
-//	// rec.Code, rec.Body.String(), rec.Header().Get("...")
-//
-// Casos mínimos (criterios de aceptación):
-//   - GET  /actuator/health → 200 y el cuerpo exacto.
-//   - POST /actuator/health → 405 (y revisa el header Allow: ¿qué trae?).
-//
-// Casos que te sugiero agregar:
-//   - Content-Type de la respuesta.
-//   - Una ruta que no existe → ¿qué código da el mux?
-//
-// Ojo con el cuerpo: json.Encoder agrega un "\n" al final. Decide si comparas
-// el texto exacto o si lo decodificas y comparas el struct. Hay argumentos a
-// favor de ambos (¿qué protege mejor la PARIDAD con Kotlin?).
-//
-// Antes de abrir el PR: rompe el código a propósito (cambia "UP", quita el
-// método del patrón, cambia el orden de los campos) y confirma que alguna
-// fila falla.
 func TestHealth(t *testing.T) {
-	t.Skip("TODO(tú): implementa la prueba y borra este t.Skip")
+	const wantHealthBody = "{\"groups\":[\"liveness\",\"readiness\"],\"status\":\"UP\"}\n"
+
+	tests := []struct {
+		name        string
+		method      string
+		path        string
+		wantCode    int
+		wantBody    string
+		wantHeaders map[string]string
+	}{
+		{
+			name:     "GET /actuator/health returns 200 and JSON payload",
+			method:   http.MethodGet,
+			path:     "/actuator/health",
+			wantCode: http.StatusOK,
+			wantBody: wantHealthBody,
+			wantHeaders: map[string]string{
+				"Content-Type": "application/json; charset=utf-8",
+			},
+		},
+		{
+			name:     "POST /actuator/health returns 405 and Allow header",
+			method:   http.MethodPost,
+			path:     "/actuator/health",
+			wantCode: http.StatusMethodNotAllowed,
+			wantHeaders: map[string]string{
+				"Allow": "GET, HEAD",
+			},
+		},
+		{
+			name:     "HEAD /actuator/health returns 200 with empty body",
+			method:   http.MethodHead,
+			path:     "/actuator/health",
+			wantCode: http.StatusOK,
+			wantBody: "",
+			wantHeaders: map[string]string{
+				"Content-Type": "application/json; charset=utf-8",
+			},
+		},
+		{
+			name:     "GET /actuator/health/ with trailing slash returns 404",
+			method:   http.MethodGet,
+			path:     "/actuator/health/",
+			wantCode: http.StatusNotFound,
+		},
+		{
+			name:     "GET /actuator/nada returns 404",
+			method:   http.MethodGet,
+			path:     "/actuator/nada",
+			wantCode: http.StatusNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			Register(mux)
+
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			rec := httptest.NewRecorder()
+
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantCode {
+				t.Fatalf("%s %s: code = %d, want %d", tt.method, tt.path, rec.Code, tt.wantCode)
+			}
+
+			if tt.wantBody != "" {
+				if gotBody := rec.Body.String(); gotBody != tt.wantBody {
+					t.Errorf("%s %s: body = %q, want %q", tt.method, tt.path, gotBody, tt.wantBody)
+				}
+			}
+
+			for k, wantVal := range tt.wantHeaders {
+				if gotVal := rec.Header().Get(k); gotVal != wantVal {
+					t.Errorf("%s %s: header %q = %q, want %q", tt.method, tt.path, k, gotVal, wantVal)
+				}
+			}
+		})
+	}
+}
+
+func TestHealth_JSON(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/actuator/health", nil)
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /actuator/health: code = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	var got response
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response JSON: %v", err)
+	}
+
+	want := response{
+		Groups: []string{"liveness", "readiness"},
+		Status: "UP",
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("decoded response = %+v, want %+v", got, want)
+	}
 }
