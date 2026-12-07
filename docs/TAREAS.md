@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **5 / 68**
+Progreso: **6 / 68**
 
 ---
 
@@ -45,7 +45,7 @@ Progreso: **5 / 68**
 - [x] **M01-T02 · Servidor y health.** `GET /actuator/health` → `200 {"groups":["liveness","readiness"],"status":"UP"}`.
   Rutas registradas con patrones de Go 1.22 (`"GET /actuator/health"`).
   - ✅ Prueba con `httptest`. Un `POST /actuator/health` responde 405.
-- [ ] **M01-T03 · Apagado limpio.** Con Ctrl+C el servidor deja de aceptar conexiones, espera
+- [x] **M01-T03 · Apagado limpio.** Con Ctrl+C el servidor deja de aceptar conexiones, espera
   hasta 10 s a las peticiones en curso y sale con código 0. Logs con `log/slog` (JSON en prod,
   texto en dev según `APP_ENV`).
   - ✅ Explica en el PR, con tus palabras, qué hace `signal.NotifyContext` y por qué `ListenAndServe`
