@@ -39,7 +39,7 @@ func TestHealth(t *testing.T) {
 			},
 		},
 		{
-			name:     "HEAD /actuator/health returns 200 with empty body",
+			name:     "HEAD /actuator/health returns 200 with same headers as GET",
 			method:   http.MethodHead,
 			path:     "/actuator/health",
 			wantCode: http.StatusOK,
@@ -67,7 +67,7 @@ func TestHealth(t *testing.T) {
 			mux := http.NewServeMux()
 			Register(mux)
 
-			req := httptest.NewRequest(tt.method, tt.path, nil)
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, tt.path, nil)
 			rec := httptest.NewRecorder()
 
 			mux.ServeHTTP(rec, req)
@@ -95,7 +95,7 @@ func TestHealth_JSON(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux)
 
-	req := httptest.NewRequest(http.MethodGet, "/actuator/health", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/actuator/health", nil)
 	rec := httptest.NewRecorder()
 
 	mux.ServeHTTP(rec, req)

@@ -11,25 +11,24 @@ import (
 func TestNewServer(t *testing.T) {
 	cfg := config.Config{
 		ServerPort: 4321,
-		AppEnv:     "test",
 	}
 
 	srv := newServer(cfg)
 
 	if srv.Addr != ":4321" {
-		t.Fatalf("expected Addr %q, got %q", ":4321", srv.Addr)
+		t.Errorf("Addr = %q, want %q", srv.Addr, ":4321")
 	}
 
 	if srv.ReadHeaderTimeout <= 0 {
-		t.Fatalf("expected ReadHeaderTimeout > 0, got %v", srv.ReadHeaderTimeout)
+		t.Errorf("ReadHeaderTimeout = %v, want > 0", srv.ReadHeaderTimeout)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/actuator/health", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/actuator/health", nil)
 	rec := httptest.NewRecorder()
 
 	srv.Handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
+		t.Errorf("GET /actuator/health: code = %d, want %d", rec.Code, http.StatusOK)
 	}
 }

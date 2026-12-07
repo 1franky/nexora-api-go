@@ -1,8 +1,5 @@
 // Package health expone GET /actuator/health con la misma respuesta que
 // Spring Boot Actuator en nexora-api.
-//
-// [Esqueleto M01-T02] Completa los TODO(tú). Este archivo compila tal cual,
-// pero todavía no hace nada.
 package health
 
 import (
@@ -16,6 +13,12 @@ type response struct {
 	Status string   `json:"status"`
 }
 
+// Register añade al mux la ruta GET /actuator/health.
+//
+// [Revisión] revive exige que el comentario EMPIECE con "Register " (el
+// nombre seguido de un espacio y texto en la MISMA línea): así go doc lo
+// muestra como una frase. Antes tenías "// Register" solo en una línea y el
+// resto abajo, por eso seguía fallando. (También corregí "handdler".)
 func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /actuator/health", handleHealth)
 }
