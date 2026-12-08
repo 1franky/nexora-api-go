@@ -75,7 +75,7 @@ Se califica de 0 a 10 y se registra abajo.
 
 | Fecha | Módulo | Preguntas | Kata | Nota | Comentario |
 |---|---|---|---|---|---|
-| — | — | — | — | — | — |
+| 2026-12-08 | M01 · Hola HTTP | 5.5/10 | 9/10 ([#5](https://github.com/1franky/nexora-api-go/pull/5)) | **7.3/10** | Kata excelente: buffer `len(tareas)` contra leaks, `select` sobre el ctx de quien llama. Preguntas flojas al EXPLICAR (por qué la goroutine, qué pasa sin buffer, `Fatalf` en goroutines): sabe hacerlo, le cuesta explicarlo |
 
 ### Nivel actual
 
