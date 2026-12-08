@@ -13,6 +13,7 @@ package m01
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // Tarea es un trabajo que puede tardar y que debe respetar ctx: si ctx se
@@ -21,6 +22,11 @@ type Tarea func(ctx context.Context) (string, error)
 
 // ErrSinTareas se devuelve si Primero se llama sin tareas.
 var ErrSinTareas = errors.New("sin tareas")
+
+type resultadoTarea struct {
+	valor string
+	err   error
+}
 
 // Primero corre todas las tareas EN PARALELO y devuelve el resultado de la
 // primera que termine SIN error.
@@ -39,7 +45,39 @@ var ErrSinTareas = errors.New("sin tareas")
 // Pistas: context.WithCancel, un `chan` de resultados, `select` dentro de un
 // `for` que cuente cuántas tareas han respondido.
 func Primero(ctx context.Context, tareas ...Tarea) (string, error) {
-	// TODO(tú): implementa Primero y borra estas líneas.
-	_, _ = ctx, tareas
-	return "", errors.New("TODO: implementa Primero")
+	if len(tareas) == 0 {
+		return "", ErrSinTareas
+	}
+
+	taskCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Buffer igual al número de tareas para que ninguna goroutine quede
+	// bloqueada enviando si ya salimos de Primero antes de leer todo.
+	resultados := make(chan resultadoTarea, len(tareas))
+
+	for _, t := range tareas {
+		go func(fn Tarea) {
+			val, err := fn(taskCtx)
+			resultados <- resultadoTarea{valor: val, err: err}
+		}(t)
+	}
+
+	errs := make([]error, 0, len(tareas))
+
+	for range len(tareas) {
+		select {
+		case res := <-resultados:
+			if res.err == nil {
+				cancel()
+				return res.valor, nil
+			}
+			errs = append(errs, res.err)
+		case <-ctx.Done():
+			cancel()
+			return "", fmt.Errorf("contexto cancelado: %w", ctx.Err())
+		}
+	}
+
+	return "", errors.Join(errs...)
 }
