@@ -1,9 +1,11 @@
 package httpx
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,15 @@ import (
 
 	"github.com/1franky/nexora-api-go/internal/platform/apperr"
 )
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
 
 type samplePayload struct {
 	ID    int      `json:"id"`
@@ -49,6 +60,8 @@ func TestWriteJSON(t *testing.T) {
 				Path:        "/api/v1/accounts/1",
 				FieldErrors: []FieldError{},
 			},
+			wantBody: `{"timestamp":"2026-12-08T20:08:00Z","status":404,"error":"Not Found",` +
+				`"message":"Cuenta no encontrada.","path":"/api/v1/accounts/1","fieldErrors":[]}` + "\n",
 			wantContains: []string{`"fieldErrors":[]`, `"status":404`, `"error":"Not Found"`},
 		},
 	}
@@ -95,6 +108,7 @@ func TestWriteError(t *testing.T) {
 		wantError      string
 		wantMessage    string
 		forbiddenInMsg string
+		wantLogged     bool
 	}{
 		{
 			name:        "ErrNotFound -> 404",
@@ -154,11 +168,13 @@ func TestWriteError(t *testing.T) {
 			wantError:      "Internal Server Error",
 			wantMessage:    genericInternalErrorMessage,
 			forbiddenInMsg: secretDBErr,
+			wantLogged:     true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLogs(t) // [Revisión #7]
 			before := time.Now().UTC()
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil)
@@ -215,6 +231,18 @@ func TestWriteError(t *testing.T) {
 			if tt.forbiddenInMsg != "" && strings.Contains(body.Message, tt.forbiddenInMsg) {
 				t.Errorf("body.Message %q leaked forbidden internal detail %q", body.Message, tt.forbiddenInMsg)
 			}
+
+			gotLogs := logs.String()
+			if tt.wantLogged {
+				if !strings.Contains(gotLogs, secretDBErr) {
+					t.Errorf("logs = %q, want them to contain the real error %q", gotLogs, secretDBErr)
+				}
+				if !strings.Contains(gotLogs, wantPathWithoutQuery) {
+					t.Errorf("logs = %q, want them to contain path %q", gotLogs, wantPathWithoutQuery)
+				}
+			} else if gotLogs != "" {
+				t.Errorf("logs = %q, want nothing logged for a domain error", gotLogs)
+			}
 		})
 	}
 }
@@ -260,11 +288,15 @@ func (f *failingWriter) Write([]byte) (int, error) {
 	return 0, errors.New("simulated write failure")
 }
 
-func TestWriteJSON_EncodeErrorDoesNotPanic(t *testing.T) {
+func TestWriteJSON_EncodeErrorIsLogged(t *testing.T) {
+	logs := captureLogs(t)
 	fw := &failingWriter{}
 	WriteJSON(fw, http.StatusOK, map[string]string{"ok": "true"})
 
 	if fw.status != http.StatusOK {
 		t.Errorf("fw.status = %d, want %d", fw.status, http.StatusOK)
+	}
+	if !strings.Contains(logs.String(), "simulated write failure") {
+		t.Errorf("logs = %q, want them to contain the write error", logs.String())
 	}
 }
