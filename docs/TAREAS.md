@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **6 / 68**
+Progreso: **7 / 68**
 
 ---
 
@@ -53,7 +53,7 @@ Progreso: **6 / 68**
 
 ## M02 — Plataforma HTTP ⭐⭐
 
-- [ ] **M02-T01 · Errores de dominio.** Paquete con `ErrNotFound`, `ErrBusinessRule`, `ErrConflict`,
+- [x] **M02-T01 · Errores de dominio.** Paquete con `ErrNotFound`, `ErrBusinessRule`, `ErrConflict`,
   `ErrUnauthorized`, `ErrForbidden` y una forma de llevar el mensaje en español
   (ej. `type DomainError struct{ Kind error; Message string }` con `Unwrap`).
   - ✅ `errors.Is(err, ErrNotFound)` funciona aunque el error venga envuelto con `%w` dos veces.
