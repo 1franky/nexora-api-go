@@ -1,7 +1,5 @@
 // Package httpx reúne las piezas HTTP que usarán todos los handlers:
 // escribir JSON y traducir errores a la respuesta APIError de nexora-api.
-//
-// [Esqueleto M02-T02] Completa los TODO(tú) y borra estas dos líneas.
 package httpx
 
 import (
@@ -43,15 +41,6 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 		slog.Error("fallo al codificar respuesta JSON", "status", status, "err", err)
 	}
 }
-
-// TODO(tú) 3 · WriteError(w http.ResponseWriter, r *http.Request, err error).
-//   - Elige el status con errors.Is contra los centinelas de apperr (un
-//     switch sin expresión, como en config).
-//   - El message sale de apperr.Message(err).
-//   - Error desconocido (ni un DomainError) → 500, mensaje genérico, y
-//     slog.Error con el error REAL (y el path). Al cliente, nunca err.Error().
-//   - error = http.StatusText(status). path = r.URL.Path.
-//   - Reutiliza WriteJSON.
 
 // WriteError traduce err a una respuesta APIError en JSON según las reglas de dominio
 // y el código HTTP correspondiente. Para errores no reconocidos como DomainError,

@@ -71,6 +71,7 @@ Se califica de 0 a 10 y se registra abajo.
 | 2026-12-07 | M01-T02 | [#3](https://github.com/1franky/nexora-api-go/pull/3) | 2 | 3 | 3 | 3 | 3 | 3 | 15 − 2 = **13/20** · asistida | Pruebas detectan 8/8 mutaciones (gran avance vs #2). −2: `make check` en rojo al pedir revisión (revive en `Register`, ya avisado). Ronda 2 la corrigió Claude a petición (noctx, fila HEAD, descripción del PR). Paridad de Content-Type pendiente (Docker caído) |
 | 2026-12-07 | M01-T03 | [#4](https://github.com/1franky/nexora-api-go/pull/4) | 1 | 2 | 4 | 3 | 3 | 3 | **15/20** · asistida | Primer PR con `make check` verde. Código muy idiomático (`runApp` contra exitAfterDefer, `WithoutCancel`, canal con buffer). Correctitud 2: mergeado SIN la explicación de `NotifyContext`/goroutine que exige la tarea (3.er PR con descripción vacía). Pruebas corregidas por Claude |
 | 2026-12-08 | M02-T01 | [#6](https://github.com/1franky/nexora-api-go/pull/6) | 2 | 3 | 3 | 4 | 3 | 3 | **16/20** · no asistida | Primer PR sin ayuda en el código. Buen diseño Is/As, `Message` seguro y prueba de cada rama de `Error()`. Pendiente: probar el mensaje de las variantes `…f` (la mutación sobrevive) y las 2 explicaciones del PR (pegó el texto de la revisión) |
+| 2026-12-08 | M02-T02 | [#7](https://github.com/1franky/nexora-api-go/pull/7) | 2 | 3 | 3 | 4 | 3 | 3 | **16/20** · asistida | Buen `resolveError` y 500 sin filtrar (el error real va al log). Pruebas con ayuda de Gemini (declarado) y ronda 2 corregida por Claude a petición (orden exacto de campos, `captureLogs` para el slog del 500). No atendió: restos del esqueleto, referencia `APIError.kt` rota en docs (los limpió Claude), descripción del PR (ID vacío, `[x ]`, sin respuesta a la pregunta de diseño) |
 
 ### Cierres de módulo
 
@@ -80,6 +81,6 @@ Se califica de 0 a 10 y se registra abajo.
 
 ### Nivel actual
 
-🌳 **Gopher intermedio** — promedio 14.6/20 con 5 entregas (15, 14, 13, 15, 16). Tendencia al alza; el primer PR no asistido fue el mejor. Lo pendiente: explicar con sus palabras en el PR.
+🌳 **Gopher intermedio** — promedio 14.8/20 en las últimas 5 entregas (14, 13, 15, 16, 16). El código va bien; lo que frena la nota es el PR: la descripción y las explicaciones con sus palabras siguen sin llenarse (6 PRs seguidos).
 
 Nota: los criterios que no aplican a una tarea se marcan *n/a* y el total se escala a 20.

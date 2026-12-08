@@ -206,7 +206,7 @@ y reutiliza los anteriores. Las tareas concretas están en [`TAREAS.md`](./TAREA
   pruebas en tabla, `httptest.NewRecorder`.
 - **Lecturas:** [Working with Errors in Go 1.13](https://go.dev/blog/go1.13-errors) ·
   [Go by Example: Errors](https://gobyexample.com/errors) · [Table driven tests](https://go.dev/wiki/TableDrivenTests).
-- **Referencia Kotlin:** `common/web/APIError.kt`, `GlobalExceptionHandler.kt`, `common/domain/DomainExceptions.kt`.
+- **Referencia Kotlin:** `common/web/ApiError.kt`, `GlobalExceptionHandler.kt`, `common/domain/DomainExceptions.kt`.
 - **Trampas:** un `nil` de tipo concreto guardado en una interfaz **no es** `nil`
   (`var e *MyErr = nil; var err error = e; err != nil` → `true`).
 

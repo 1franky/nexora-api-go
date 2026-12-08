@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **7 / 68**
+Progreso: **8 / 68**
 
 ---
 
@@ -57,7 +57,7 @@ Progreso: **7 / 68**
   `ErrUnauthorized`, `ErrForbidden` y una forma de llevar el mensaje en español
   (ej. `type DomainError struct{ Kind error; Message string }` con `Unwrap`).
   - ✅ `errors.Is(err, ErrNotFound)` funciona aunque el error venga envuelto con `%w` dos veces.
-- [ ] **M02-T02 · JSON y APIError.** `httpx.WriteJSON(w, status, v)` y
+- [x] **M02-T02 · JSON y APIError.** `httpx.WriteJSON(w, status, v)` y
   `httpx.WriteError(w, r, err)` que traduce errores de dominio a `APIError`
   (`timestamp` UTC, `status`, `error` = reason phrase, `message`, `path`, `fieldErrors: []`).
   Un error desconocido → 500 con mensaje genérico y log del error real (nunca filtrar detalles internos).

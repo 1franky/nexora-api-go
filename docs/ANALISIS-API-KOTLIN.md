@@ -30,7 +30,7 @@ las reglas) y `web/` (controlador REST + DTOs). Los módulos se referencian **po
 
 ```text
                    ┌────────────┐
-                   │   common   │  APIError, excepciones de dominio, filtros
+                   │   common   │  ApiError, excepciones de dominio, filtros
                    └─────┬──────┘  (Idempotency-Key, rate limit)
    ┌──────────┬──────────┼──────────────┬─────────────┐
  user ──► auth       category        account ──► exchangerate
@@ -96,7 +96,7 @@ las reglas) y `web/` (controlador REST + DTOs). Los módulos se referencian **po
 
 1. **Propiedad = 404, nunca 403.** Si Ana pide la cuenta de Beto, la respuesta es
    `404 "Cuenta no encontrada."`, igual que si no existiera. Nunca se revela que existe.
-2. **Formato de error uniforme** (`APIError`):
+2. **Formato de error uniforme** (`ApiError`):
    ```json
    {"timestamp":"2026-12-04T00:17:44.164Z","status":404,"error":"Not Found",
     "message":"Cuenta no encontrada.","path":"/api/v1/accounts/…","fieldErrors":[]}
