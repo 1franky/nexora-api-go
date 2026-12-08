@@ -212,5 +212,6 @@ func ExampleNotFound() {
 	err := NotFound("Movimiento no encontrado.")
 	msg, ok := Message(err)
 	fmt.Println(msg, ok, errors.Is(err, ErrNotFound))
-	fmt.Println(msg, ok, errors.Is(err, ErrNotFound))
+	// Output:
+	// Movimiento no encontrado. true true
 }

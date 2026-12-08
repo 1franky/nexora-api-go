@@ -65,7 +65,7 @@ func NotFoundf(format string, args ...any) error {
 	return NotFound(fmt.Sprintf(format, args...))
 }
 
-// BusinessRule crea un error de dominio 422 con el mensaje dado.
+// BusinessRule crea un error de dominio 400 con el mensaje dado.
 func BusinessRule(message string) error {
 	return &DomainError{
 		Kind:    ErrBusinessRule,
@@ -73,7 +73,7 @@ func BusinessRule(message string) error {
 	}
 }
 
-// BusinessRulef crea un error de dominio 422 con el mensaje formateado.
+// BusinessRulef crea un error de dominio 400 con el mensaje formateado.
 func BusinessRulef(format string, args ...any) error {
 	return BusinessRule(fmt.Sprintf(format, args...))
 }
