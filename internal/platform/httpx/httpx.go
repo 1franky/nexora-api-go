@@ -1,0 +1,103 @@
+// Package httpx reúne las piezas HTTP que usarán todos los handlers:
+// escribir JSON y traducir errores a la respuesta APIError de nexora-api.
+//
+// [Esqueleto M02-T02] Completa los TODO(tú) y borra estas dos líneas.
+package httpx
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/1franky/nexora-api-go/internal/platform/apperr"
+)
+
+const genericInternalErrorMessage = "Ocurrió un error interno inesperado."
+
+// FieldError describe un error de validación asociado a un campo específico.
+type FieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// APIError representa la respuesta JSON estándar para errores HTTP.
+type APIError struct {
+	Timestamp   time.Time    `json:"timestamp"`
+	Status      int          `json:"status"`
+	Error       string       `json:"error"`
+	Message     string       `json:"message"`
+	Path        string       `json:"path"`
+	FieldErrors []FieldError `json:"fieldErrors"`
+}
+
+// WriteJSON escribe v como JSON con el código de estado HTTP indicado.
+// Si json.NewEncoder(...).Encode(v) falla después de enviar las cabeceras,
+// ya no es posible cambiar el código de estado y solo se registra el fallo.
+func WriteJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Error("fallo al codificar respuesta JSON", "status", status, "err", err)
+	}
+}
+
+// TODO(tú) 3 · WriteError(w http.ResponseWriter, r *http.Request, err error).
+//   - Elige el status con errors.Is contra los centinelas de apperr (un
+//     switch sin expresión, como en config).
+//   - El message sale de apperr.Message(err).
+//   - Error desconocido (ni un DomainError) → 500, mensaje genérico, y
+//     slog.Error con el error REAL (y el path). Al cliente, nunca err.Error().
+//   - error = http.StatusText(status). path = r.URL.Path.
+//   - Reutiliza WriteJSON.
+
+// WriteError traduce err a una respuesta APIError en JSON según las reglas de dominio
+// y el código HTTP correspondiente. Para errores no reconocidos como DomainError,
+// responde 500 con un mensaje genérico al cliente y registra el error real en slog.
+func WriteError(w http.ResponseWriter, r *http.Request, err error) {
+	status, msg, isKnown := resolveError(err)
+
+	var path string
+	if r != nil && r.URL != nil {
+		path = r.URL.Path
+	}
+
+	if !isKnown {
+		slog.Error("error interno no controlado",
+			"path", path,
+			"err", err,
+		)
+	}
+
+	payload := APIError{
+		Timestamp:   time.Now().UTC(),
+		Status:      status,
+		Error:       http.StatusText(status),
+		Message:     msg,
+		Path:        path,
+		FieldErrors: []FieldError{},
+	}
+
+	WriteJSON(w, status, payload)
+}
+
+func resolveError(err error) (status int, msg string, isKnown bool) {
+	if msg, ok := apperr.Message(err); ok {
+		switch {
+		case errors.Is(err, apperr.ErrNotFound):
+			return http.StatusNotFound, msg, true
+		case errors.Is(err, apperr.ErrBusinessRule):
+			return http.StatusBadRequest, msg, true
+		case errors.Is(err, apperr.ErrForbidden):
+			return http.StatusForbidden, msg, true
+		case errors.Is(err, apperr.ErrConflict):
+			return http.StatusConflict, msg, true
+		case errors.Is(err, apperr.ErrUnauthorized):
+			return http.StatusUnauthorized, msg, true
+		}
+	}
+
+	return http.StatusInternalServerError, genericInternalErrorMessage, false
+}

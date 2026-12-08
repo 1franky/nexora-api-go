@@ -21,60 +21,71 @@ func TestIs(t *testing.T) {
 	}
 
 	tests := []struct {
-		name string
-		err  error
-		want error
+		name    string
+		err     error
+		want    error
+		wantMsg string
 	}{
 		{
-			name: "NotFound envuelto dos veces",
-			err:  wrapTwice(NotFound("Movimiento no encontrado.")),
-			want: ErrNotFound,
+			name:    "NotFound envuelto dos veces",
+			err:     wrapTwice(NotFound("Movimiento no encontrado.")),
+			want:    ErrNotFound,
+			wantMsg: "Movimiento no encontrado.",
 		},
 		{
-			name: "BusinessRule envuelto dos veces",
-			err:  wrapTwice(BusinessRule("Monto inválido.")),
-			want: ErrBusinessRule,
+			name:    "BusinessRule envuelto dos veces",
+			err:     wrapTwice(BusinessRule("Monto inválido.")),
+			want:    ErrBusinessRule,
+			wantMsg: "Monto inválido.",
 		},
 		{
-			name: "Forbidden envuelto dos veces",
-			err:  wrapTwice(Forbidden("Sin permisos.")),
-			want: ErrForbidden,
+			name:    "Forbidden envuelto dos veces",
+			err:     wrapTwice(Forbidden("Sin permisos.")),
+			want:    ErrForbidden,
+			wantMsg: "Sin permisos.",
 		},
 		{
-			name: "Conflict envuelto dos veces",
-			err:  wrapTwice(Conflict("Registro duplicado.")),
-			want: ErrConflict,
+			name:    "Conflict envuelto dos veces",
+			err:     wrapTwice(Conflict("Registro duplicado.")),
+			want:    ErrConflict,
+			wantMsg: "Registro duplicado.",
 		},
 		{
-			name: "Unauthorized envuelto dos veces",
-			err:  wrapTwice(Unauthorized("Credenciales inválidas.")),
-			want: ErrUnauthorized,
+			name:    "Unauthorized envuelto dos veces",
+			err:     wrapTwice(Unauthorized("Credenciales inválidas.")),
+			want:    ErrUnauthorized,
+			wantMsg: "Credenciales inválidas.",
 		},
 		// formateados
 		{
-			name: "NotFound envuelto dos veces formateado",
-			err:  wrapTwice(NotFoundf("Movimiento no encontrado. %s", "test")),
-			want: ErrNotFound,
+			name:    "NotFound envuelto dos veces formateado",
+			err:     wrapTwice(NotFoundf("Movimiento no encontrado. %s", "test")),
+			want:    ErrNotFound,
+			wantMsg: "Movimiento no encontrado. test",
 		},
 		{
-			name: "BusinessRule envuelto dos veces formateado",
-			err:  wrapTwice(BusinessRulef("Monto inválido. %d", 15)),
-			want: ErrBusinessRule,
+			name:    "BusinessRule envuelto dos veces formateado",
+			err:     wrapTwice(BusinessRulef("Monto inválido. %d", 15)),
+			want:    ErrBusinessRule,
+			wantMsg: "Monto inválido. 15",
 		},
 		{
-			name: "Forbidden envuelto dos veces formateado",
-			err:  wrapTwice(Forbiddenf("Sin permisos. %s", "/path/")),
-			want: ErrForbidden,
+			name:    "Forbidden envuelto dos veces formateado",
+			err:     wrapTwice(Forbiddenf("Sin permisos. %s", "/path/")),
+			want:    ErrForbidden,
+			wantMsg: "Sin permisos. /path/",
 		},
 		{
-			name: "Conflict envuelto dos veces formateado",
-			err:  wrapTwice(Conflictf("Registro duplicado. %s", "id:15")),
-			want: ErrConflict,
+			name:    "Conflict envuelto dos veces formateado",
+			err:     wrapTwice(Conflictf("Registro duplicado. %s", "id:15")),
+			want:    ErrConflict,
+			wantMsg: "Registro duplicado. id:15",
 		},
 		{
-			name: "Unauthorized envuelto dos veces formateado",
-			err:  wrapTwice(Unauthorizedf("Credenciales inválidas. %s", "email o pass word incorrect")),
-			want: ErrUnauthorized,
+			name:    "Unauthorized envuelto dos veces formateado",
+			err:     wrapTwice(Unauthorizedf("Credenciales inválidas. %s", "email o pass word incorrect")),
+			want:    ErrUnauthorized,
+			wantMsg: "Credenciales inválidas. email o pass word incorrect",
 		},
 	}
 
@@ -91,6 +102,13 @@ func TestIs(t *testing.T) {
 				if errors.Is(tt.err, other) {
 					t.Errorf("errors.Is(%v, %v) = true, want false", tt.err, other)
 				}
+			}
+			gotMsg, ok := Message(tt.err)
+			if !ok {
+				t.Fatalf("Message(%v) ok = false, want true", tt.err)
+			}
+			if gotMsg != tt.wantMsg {
+				t.Errorf("Message(%v) = %q, want %q", tt.err, gotMsg, tt.wantMsg)
 			}
 		})
 	}
