@@ -87,7 +87,7 @@ nexora-api-go/
 │   ├── platform/                # piezas técnicas compartidas
 │   │   ├── config/              # lee variables de entorno → struct Config
 │   │   ├── database/            # pool pgx, helper de transacciones (WithTx)
-│   │   ├── httpx/               # JSON, ApiError, middlewares (logging, recover, auth, CORS…)
+│   │   ├── httpx/               # JSON, APIError, middlewares (logging, recover, auth, CORS…)
 │   │   ├── validate/            # validaciones con mensajes en español
 │   │   ├── money/               # tipo Money / helpers sobre decimal
 │   │   ├── civil/               # tipos Date ("2026-12-03") y YearMonth ("2026-12")
@@ -146,7 +146,7 @@ y reutiliza los anteriores. Las tareas concretas están en [`TAREAS.md`](./TAREA
 |---|---|---|---|---|
 | M00 | Preparación | Instalar Go, herramientas, Tour of Go | toolchain, `go mod`, paquetes | ⭐ |
 | M01 | Hola HTTP | Servidor, `/actuator/health`, config, apagado limpio | `net/http`, structs, funciones, `os`, señales, `defer` | ⭐ |
-| M02 | Plataforma HTTP | `ApiError`, JSON, validación, middlewares | interfaces, errores (`errors.Is/As`), closures, tipos de función, table-driven tests | ⭐⭐ |
+| M02 | Plataforma HTTP | `APIError`, JSON, validación, middlewares | interfaces, errores (`errors.Is/As`), closures, tipos de función, table-driven tests | ⭐⭐ |
 | M03 | Base de datos + Usuarios | Pool pgx, migraciones, `POST /users` | `context`, pgx, punteros, bcrypt, pruebas de integración | ⭐⭐ |
 | M04 | Autenticación | login/refresh/logout, middleware JWT, `/users/me` | JWT, `crypto/*`, valores en `context`, middleware encadenado | ⭐⭐ |
 | M05 | Categorías | CRUD completo con propiedad | repositorio/servicio/handler, `PathValue`, collation | ⭐⭐ |
@@ -198,7 +198,7 @@ y reutiliza los anteriores. Las tareas concretas están en [`TAREAS.md`](./TAREA
 - **Trampas:** `http.ListenAndServe` bloquea; el apagado limpio requiere lanzar el servidor en una goroutine.
 
 ### M02 — Plataforma HTTP
-- **Objetivo:** el "kit" que usarán todos los handlers: respuesta JSON, `ApiError`, errores de
+- **Objetivo:** el "kit" que usarán todos los handlers: respuesta JSON, `APIError`, errores de
   dominio → HTTP, decodificación estricta de JSON, validación con mensajes en español,
   middlewares de logging y recuperación de pánicos.
 - **Conceptos:** interfaces (`error` es una interfaz), errores centinela y tipos de error,
@@ -206,7 +206,7 @@ y reutiliza los anteriores. Las tareas concretas están en [`TAREAS.md`](./TAREA
   pruebas en tabla, `httptest.NewRecorder`.
 - **Lecturas:** [Working with Errors in Go 1.13](https://go.dev/blog/go1.13-errors) ·
   [Go by Example: Errors](https://gobyexample.com/errors) · [Table driven tests](https://go.dev/wiki/TableDrivenTests).
-- **Referencia Kotlin:** `common/web/ApiError.kt`, `GlobalExceptionHandler.kt`, `common/domain/DomainExceptions.kt`.
+- **Referencia Kotlin:** `common/web/APIError.kt`, `GlobalExceptionHandler.kt`, `common/domain/DomainExceptions.kt`.
 - **Trampas:** un `nil` de tipo concreto guardado en una interfaz **no es** `nil`
   (`var e *MyErr = nil; var err error = e; err != nil` → `true`).
 

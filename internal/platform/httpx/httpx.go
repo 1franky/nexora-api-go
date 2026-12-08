@@ -1,53 +1,48 @@
 // Package httpx reúne las piezas HTTP que usarán todos los handlers:
-// escribir JSON y traducir errores a la respuesta ApiError de nexora-api.
+// escribir JSON y traducir errores a la respuesta APIError de nexora-api.
 //
 // [Esqueleto M02-T02] Completa los TODO(tú) y borra estas dos líneas.
 package httpx
 
-// ---------------------------------------------------------------------------
-// Referencia Kotlin: common/web/ApiError.kt + GlobalExceptionHandler.kt
-// ---------------------------------------------------------------------------
-//
-//	data class ApiError(
-//	    val timestamp: Instant = Instant.now(),
-//	    val status: Int,
-//	    val error: String,          // reason phrase: "Not Found", "Bad Request"…
-//	    val message: String?,
-//	    val path: String,           // request.requestURI → la ruta SIN query string
-//	    val fieldErrors: List<FieldError> = emptyList(),
-//	)
-//	data class FieldError(val field: String, val message: String?)
-//
-// Ejemplo real (docs/ANALISIS-API-KOTLIN.md §4):
-//
-//	{"timestamp":"2026-12-04T00:17:44.164Z","status":404,"error":"Not Found",
-//	 "message":"Cuenta no encontrada.","path":"/api/v1/accounts/…","fieldErrors":[]}
-//
-// Mapeo (GlobalExceptionHandler.kt), ya lo tienes en apperr:
-//
-//	ErrNotFound → 404 · ErrBusinessRule → 400 · ErrForbidden → 403
-//	ErrConflict → 409 · ErrUnauthorized → 401
-//
-// Kotlin NO tiene handler para errores desconocidos (cae en el /error de
-// Spring). Aquí la tarea pide algo mejor: 500 + mensaje GENÉRICO en español
-// + log del error real. Decide el texto y documéntalo.
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
 
-// TODO(tú) 1 · Los tipos ApiError y FieldError.
-//   - Tags json con los nombres EXACTOS y en el MISMO ORDEN que Kotlin.
-//   - timestamp: time.Time. encoding/json lo serializa como RFC 3339, pero
-//     con la zona LOCAL si no lo conviertes: Kotlin siempre manda UTC ("Z").
-//     ¿Dónde haces el .UTC()?
-//   - message: en Kotlin es `String?`. ¿string o *string? (¿hay algún caso
-//     tuyo en que salga null? si no lo hay, no compliques).
-//   - fieldErrors: debe salir `[]`, NUNCA `null`. 📚 Un slice nil se
-//     serializa como null; uno vacío (`[]FieldError{}`) como []. Este es el
-//     criterio de aceptación más fácil de romper sin darse cuenta.
+	"github.com/1franky/nexora-api-go/internal/platform/apperr"
+)
 
-// TODO(tú) 2 · WriteJSON(w http.ResponseWriter, status int, v any).
-//   - Ya lo hiciste en health: Content-Type → WriteHeader → Encode.
-//   - Ahora es la versión REUTILIZABLE: el handler de health debería usarla
-//     (refactor opcional en este mismo PR, es parte de "plataforma").
-//   - ¿Qué haces si Encode falla? (ya no puedes cambiar el status).
+const genericInternalErrorMessage = "Ocurrió un error interno inesperado."
+
+// FieldError describe un error de validación asociado a un campo específico.
+type FieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// APIError representa la respuesta JSON estándar para errores HTTP.
+type APIError struct {
+	Timestamp   time.Time    `json:"timestamp"`
+	Status      int          `json:"status"`
+	Error       string       `json:"error"`
+	Message     string       `json:"message"`
+	Path        string       `json:"path"`
+	FieldErrors []FieldError `json:"fieldErrors"`
+}
+
+// WriteJSON escribe v como JSON con el código de estado HTTP indicado.
+// Si json.NewEncoder(...).Encode(v) falla después de enviar las cabeceras,
+// ya no es posible cambiar el código de estado y solo se registra el fallo.
+func WriteJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Error("fallo al codificar respuesta JSON", "status", status, "err", err)
+	}
+}
 
 // TODO(tú) 3 · WriteError(w http.ResponseWriter, r *http.Request, err error).
 //   - Elige el status con errors.Is contra los centinelas de apperr (un
@@ -57,12 +52,52 @@ package httpx
 //     slog.Error con el error REAL (y el path). Al cliente, nunca err.Error().
 //   - error = http.StatusText(status). path = r.URL.Path.
 //   - Reutiliza WriteJSON.
-//
-// 📚 Pregunta de diseño para el PR: el status 404/400/… ¿debería vivir en
-// apperr (junto al centinela) o aquí en httpx? Piensa en quién importa a
-// quién: ¿un servicio de dominio debería saber de HTTP?
 
-// ⚠️ OJO, no es parte de esta tarea: el 401 que manda Spring Security cuando
-// falta el token va SIN cuerpo y con header WWW-Authenticate. Eso lo harás en
-// el middleware de auth (M04). Aquí el 401 es el de UnauthorizedException
-// (login con credenciales malas), y ese SÍ lleva ApiError.
+// WriteError traduce err a una respuesta APIError en JSON según las reglas de dominio
+// y el código HTTP correspondiente. Para errores no reconocidos como DomainError,
+// responde 500 con un mensaje genérico al cliente y registra el error real en slog.
+func WriteError(w http.ResponseWriter, r *http.Request, err error) {
+	status, msg, isKnown := resolveError(err)
+
+	var path string
+	if r != nil && r.URL != nil {
+		path = r.URL.Path
+	}
+
+	if !isKnown {
+		slog.Error("error interno no controlado",
+			"path", path,
+			"err", err,
+		)
+	}
+
+	payload := APIError{
+		Timestamp:   time.Now().UTC(),
+		Status:      status,
+		Error:       http.StatusText(status),
+		Message:     msg,
+		Path:        path,
+		FieldErrors: []FieldError{},
+	}
+
+	WriteJSON(w, status, payload)
+}
+
+func resolveError(err error) (status int, msg string, isKnown bool) {
+	if msg, ok := apperr.Message(err); ok {
+		switch {
+		case errors.Is(err, apperr.ErrNotFound):
+			return http.StatusNotFound, msg, true
+		case errors.Is(err, apperr.ErrBusinessRule):
+			return http.StatusBadRequest, msg, true
+		case errors.Is(err, apperr.ErrForbidden):
+			return http.StatusForbidden, msg, true
+		case errors.Is(err, apperr.ErrConflict):
+			return http.StatusConflict, msg, true
+		case errors.Is(err, apperr.ErrUnauthorized):
+			return http.StatusUnauthorized, msg, true
+		}
+	}
+
+	return http.StatusInternalServerError, genericInternalErrorMessage, false
+}

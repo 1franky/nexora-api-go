@@ -57,13 +57,13 @@ Progreso: **7 / 68**
   `ErrUnauthorized`, `ErrForbidden` y una forma de llevar el mensaje en español
   (ej. `type DomainError struct{ Kind error; Message string }` con `Unwrap`).
   - ✅ `errors.Is(err, ErrNotFound)` funciona aunque el error venga envuelto con `%w` dos veces.
-- [ ] **M02-T02 · JSON y ApiError.** `httpx.WriteJSON(w, status, v)` y
-  `httpx.WriteError(w, r, err)` que traduce errores de dominio a `ApiError`
+- [ ] **M02-T02 · JSON y APIError.** `httpx.WriteJSON(w, status, v)` y
+  `httpx.WriteError(w, r, err)` que traduce errores de dominio a `APIError`
   (`timestamp` UTC, `status`, `error` = reason phrase, `message`, `path`, `fieldErrors: []`).
   Un error desconocido → 500 con mensaje genérico y log del error real (nunca filtrar detalles internos).
   - ✅ Prueba en tabla: cada tipo de error → código y cuerpo esperados. `fieldErrors` sale `[]`, nunca `null`.
 - [ ] **M02-T03 · Decodificar requests.** `httpx.DecodeJSON(r, &dst)`: rechaza JSON mal formado,
-  campos desconocidos (`DisallowUnknownFields`) y cuerpos > 1 MB → 400 con `ApiError`.
+  campos desconocidos (`DisallowUnknownFields`) y cuerpos > 1 MB → 400 con `APIError`.
   - ✅ Pruebas para cada caso.
 - [ ] **M02-T04 · Validación.** Paquete `validate` con un acumulador de errores de campo y
   helpers (`Required`, `Email`, `MinLen`, `Pattern`, `OneOf`, `Positive`…). Si hay errores →
