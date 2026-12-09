@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **8 / 68**
+Progreso: **9 / 68**
 
 ---
 
@@ -62,7 +62,7 @@ Progreso: **8 / 68**
   (`timestamp` UTC, `status`, `error` = reason phrase, `message`, `path`, `fieldErrors: []`).
   Un error desconocido → 500 con mensaje genérico y log del error real (nunca filtrar detalles internos).
   - ✅ Prueba en tabla: cada tipo de error → código y cuerpo esperados. `fieldErrors` sale `[]`, nunca `null`.
-- [ ] **M02-T03 · Decodificar requests.** `httpx.DecodeJSON(r, &dst)`: rechaza JSON mal formado,
+- [x] **M02-T03 · Decodificar requests.** `httpx.DecodeJSON(r, &dst)`: rechaza JSON mal formado,
   campos desconocidos (`DisallowUnknownFields`) y cuerpos > 1 MB → 400 con `APIError`.
   - ✅ Pruebas para cada caso.
 - [ ] **M02-T04 · Validación.** Paquete `validate` con un acumulador de errores de campo y

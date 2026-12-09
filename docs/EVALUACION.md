@@ -36,6 +36,7 @@ Penalizaciones (se restan del total):
 
 - −2 si `make check` estaba en rojo al pedir la revisión.
 - −2 si el PR mezcla varias tareas.
+- −2 si se mergea sin pedir revisión (la revisión se hace igual, después del merge).
 - La tarea se marca **asistida** (sin penalización numérica) si te di la solución en lugar de pistas.
 
 ## 3. Niveles
@@ -72,6 +73,7 @@ Se califica de 0 a 10 y se registra abajo.
 | 2026-12-07 | M01-T03 | [#4](https://github.com/1franky/nexora-api-go/pull/4) | 1 | 2 | 4 | 3 | 3 | 3 | **15/20** · asistida | Primer PR con `make check` verde. Código muy idiomático (`runApp` contra exitAfterDefer, `WithoutCancel`, canal con buffer). Correctitud 2: mergeado SIN la explicación de `NotifyContext`/goroutine que exige la tarea (3.er PR con descripción vacía). Pruebas corregidas por Claude |
 | 2026-12-08 | M02-T01 | [#6](https://github.com/1franky/nexora-api-go/pull/6) | 2 | 3 | 3 | 4 | 3 | 3 | **16/20** · no asistida | Primer PR sin ayuda en el código. Buen diseño Is/As, `Message` seguro y prueba de cada rama de `Error()`. Pendiente: probar el mensaje de las variantes `…f` (la mutación sobrevive) y las 2 explicaciones del PR (pegó el texto de la revisión) |
 | 2026-12-08 | M02-T02 | [#7](https://github.com/1franky/nexora-api-go/pull/7) | 2 | 3 | 3 | 4 | 3 | 3 | **16/20** · asistida | Buen `resolveError` y 500 sin filtrar (el error real va al log). Pruebas con ayuda de Gemini (declarado) y ronda 2 corregida por Claude a petición (orden exacto de campos, `captureLogs` para el slog del 500). No atendió: restos del esqueleto, referencia `APIError.kt` rota en docs (los limpió Claude), descripción del PR (ID vacío, `[x ]`, sin respuesta a la pregunta de diseño) |
+| 2026-12-09 | M02-T03 | [#8](https://github.com/1franky/nexora-api-go/pull/8) | 0 | 3 | 3 | 4 | 3 | 3 | 16 − 2 = **14/20** · no asistida | Mergeado sin revisión y con la plantilla vacía (−2 a petición del autor; revisión post-merge). Buen mapeo con `errors.As` y lo desconocido termina en 500 con `%w`, probado con `failingReader`. Deuda: la prueba del límite se calcula con `maxBodyBytes` (sobreviven 3 mutaciones del límite), la fila de "sintaxis" es en realidad `ErrUnexpectedEOF` y falta el mensaje para cuerpo no-objeto (`[1,2]`) |
 
 ### Cierres de módulo
 
@@ -81,6 +83,6 @@ Se califica de 0 a 10 y se registra abajo.
 
 ### Nivel actual
 
-🌳 **Gopher intermedio** — promedio 14.8/20 en las últimas 5 entregas (14, 13, 15, 16, 16). El código va bien; lo que frena la nota es el PR: la descripción y las explicaciones con sus palabras siguen sin llenarse (6 PRs seguidos).
+🌳 **Gopher intermedio** — promedio 14.8/20 en las últimas 5 entregas (13, 15, 16, 16, 14). El código mejora PR a PR (manejo de errores en 4 tres veces seguidas). Lo que resta puntos es el proceso: PRs sin descripción y un merge sin revisión.
 
 Nota: los criterios que no aplican a una tarea se marcan *n/a* y el total se escala a 20.
