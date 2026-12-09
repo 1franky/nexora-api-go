@@ -23,3 +23,6 @@ coverage.*
 .vscode/
 *.swp
 .DS_Store
+
+# Métricas de crapper/dryer/mutator (ub-mode)
+.metrics/
