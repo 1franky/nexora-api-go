@@ -1,46 +1,163 @@
 package httpx
 
-import "testing"
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
 
-// [Esqueleto M02-T03] Prueba en tabla de DecodeJSON. Borra los t.Skip al empezar.
-//
-// Usa un tipo destino pequeño, por ejemplo:
-//   type sampleRequest struct {
-//       Name   string `json:"name"`
-//       Amount int    `json:"amount"`
-//   }
-//
-// Filas mínimas (cada una: body, ¿error?, y si hay error, el mensaje esperado):
-//   - JSON válido               → sin error y dst con los valores.
-//   - cuerpo vacío ("")         → error, mensaje de cuerpo vacío.
-//   - mal formado (`{"name":`)  → error de JSON inválido (ojo: es io.ErrUnexpectedEOF).
-//   - sintaxis (`{"name" "x"}`) → error de JSON inválido (*json.SyntaxError).
-//   - tipo incorrecto (`{"amount":"diez"}`) → mensaje que nombra "amount".
-//   - campo desconocido (`{"name":"a","extra":1}`) → mensaje que nombra "extra".
-//   - dos objetos (`{}{}`) y basura al final (`{} x`) → error.
-//   - cuerpo > 1 MB             → error de tamaño. Pista: strings.Repeat para
-//                                 armar un JSON válido de 1 MB + 1 byte, así
-//                                 pruebas el LÍMITE y no un error de sintaxis.
-//   - justo en 1 MB             → ¿pasa? (caso borde del límite).
-//
-// Qué comprobar en cada fila de error:
-//   - errors.Is(err, apperr.ErrBusinessRule) → para que WriteError dé 400.
-//   - apperr.Message(err) == mensaje esperado (exacto, en español).
-//   - El mensaje NO contiene "json:" (no se filtra el texto interno de Go).
-//
-// Una prueba extra de integración ligera: DecodeJSON + WriteError con
-// httptest.NewRecorder, para ver el 400 con APIError completo (una fila basta).
-//
-// Mutaciones que tus pruebas deben matar:
-//   - quitar DisallowUnknownFields
-//   - quitar el segundo Decode (el de io.EOF)
-//   - cambiar el límite a 1 << 21
-//   - devolver err.Error() tal cual en lugar del mensaje en español
+	"github.com/1franky/nexora-api-go/internal/platform/apperr"
+)
 
-func TestDecodeJSON(t *testing.T) {
-	t.Skip("TODO(tú): prueba en tabla de DecodeJSON")
+type sampleRequest struct {
+	Name   string `json:"name"`
+	Amount int    `json:"amount"`
 }
 
-func TestDecodeJSON_WriteError(t *testing.T) {
-	t.Skip("TODO(tú): DecodeJSON + WriteError → 400 con APIError")
+type failingReader struct {
+	err error
+}
+
+func (f failingReader) Read([]byte) (int, error) {
+	return 0, f.err
+}
+
+func TestDecodeJSON(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       io.Reader
+		wantDst    sampleRequest
+		wantErr    bool
+		wantStatus int
+		wantMsg    string
+		want500    bool
+	}{
+		{
+			name:       "JSON valido",
+			body:       strings.NewReader(`{"name":"Nomina","amount":2500}`),
+			wantDst:    sampleRequest{Name: "Nomina", Amount: 2500},
+			wantErr:    false,
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "cuerpo vacio -> 400",
+			body:       strings.NewReader(``),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud está vacío.",
+		},
+		{
+			name:       "request body nil -> 400",
+			body:       nil,
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud está vacío.",
+		},
+		{
+			name:       "JSON mal formado por sintaxis -> 400",
+			body:       strings.NewReader(`{"name":"Nomina",`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud no es un JSON válido.",
+		},
+		{
+			name:       "JSON cortado (ErrUnexpectedEOF) -> 400",
+			body:       strings.NewReader(`{"name":"Nomina"`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud no es un JSON válido.",
+		},
+		{
+			name:       "tipo incorrecto en campo -> 400",
+			body:       strings.NewReader(`{"name":"Nomina","amount":"no-es-numero"}`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    `El campo "amount" tiene un tipo inválido.`,
+		},
+		{
+			name:       "campo desconocido -> 400",
+			body:       strings.NewReader(`{"name":"Nomina","amount":100,"extraField":true}`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    `El campo "extraField" no está permitido.`,
+		},
+		{
+			name:       "cuerpo mayor a 1 MB -> 400",
+			body:       strings.NewReader(`{"name":"` + strings.Repeat("a", int(maxBodyBytes)+1024) + `","amount":1}`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud supera el tamaño máximo de 1 MB.",
+		},
+		{
+			name:       "mas de un objeto JSON -> 400",
+			body:       strings.NewReader(`{"name":"Uno","amount":1}{"name":"Dos","amount":2}`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud debe contener un solo objeto JSON.",
+		},
+		{
+			name:       "JSON valido seguido de basura -> 400",
+			body:       strings.NewReader(`{"name":"Uno","amount":1} basura`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud debe contener un solo objeto JSON.",
+		},
+		{
+			name:       "error inesperado de lectura -> no es 400, WriteError responde 500",
+			body:       failingReader{err: errors.New("disk i/o timeout")},
+			wantErr:    true,
+			wantStatus: http.StatusInternalServerError,
+			wantMsg:    genericInternalErrorMessage,
+			want500:    true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/movements", tt.body)
+
+			var gotDst sampleRequest
+			err := DecodeJSON(rec, req, &gotDst)
+
+			if !tt.wantErr {
+				if err != nil {
+					t.Fatalf("DecodeJSON() unexpected error: %v", err)
+				}
+				if gotDst != tt.wantDst {
+					t.Errorf("gotDst = %+v, want %+v", gotDst, tt.wantDst)
+				}
+				return
+			}
+
+			if err == nil {
+				t.Fatalf("DecodeJSON() error = nil, want non-nil")
+			}
+
+			if tt.want500 {
+				if _, ok := apperr.Message(err); ok {
+					t.Errorf("unexpected domain message for infra failure: %v", err)
+				}
+			}
+
+			errRec := httptest.NewRecorder()
+			WriteError(errRec, req, err)
+
+			if errRec.Code != tt.wantStatus {
+				t.Fatalf("WriteError status = %d, want %d (body: %s)", errRec.Code, tt.wantStatus, errRec.Body.String())
+			}
+
+			var apiErr APIError
+			if unmarshalErr := json.Unmarshal(errRec.Body.Bytes(), &apiErr); unmarshalErr != nil {
+				t.Fatalf("json.Unmarshal(ApiError) failed: %v", unmarshalErr)
+			}
+
+			if apiErr.Message != tt.wantMsg {
+				t.Errorf("ApiError.Message = %q, want %q", apiErr.Message, tt.wantMsg)
+			}
+		})
+	}
 }
