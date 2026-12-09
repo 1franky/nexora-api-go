@@ -11,9 +11,12 @@ import (
 	"github.com/1franky/nexora-api-go/internal/platform/apperr"
 )
 
-// TODO(tú) 1 · Una constante con el límite: 1 MB = 1 << 20 bytes.
-const maxBodyBytes int64 = 1 << 20
-const unknownFieldPrefix = `json: unknown field "`
+const (
+	maxBodyBytes       int64 = 1 << 20
+	unknownFieldPrefix       = `json: unknown field "`
+
+	msgBodyTooLarge = "El cuerpo de la solicitud supera el tamaño máximo de 1 MB."
+)
 
 // DecodeJSON lee el cuerpo JSON de r (limitado a 1 MB) y lo decodifica en dst.
 // Los errores de formato, tamaño o estructura devuelven un error de regla de
@@ -36,6 +39,12 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	// Evita aceptar cuerpos con múltiples objetos JSON o basura trailing, p.ej.: {"a":1}{"b":2}
 	var extra any
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		// Lo que viene después del primer objeto también cuenta para el límite:
+		// si es enorme, el error correcto es el de tamaño, no el de "un solo objeto".
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			return apperr.BusinessRule(msgBodyTooLarge)
+		}
 		return apperr.BusinessRule("El cuerpo de la solicitud debe contener un solo objeto JSON.")
 	}
 
@@ -45,7 +54,7 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 func mapDecodeError(err error) error {
 	var maxBytesErr *http.MaxBytesError
 	if errors.As(err, &maxBytesErr) {
-		return apperr.BusinessRule("El cuerpo de la solicitud supera el tamaño máximo de 1 MB.")
+		return apperr.BusinessRule(msgBodyTooLarge)
 	}
 
 	var syntaxErr *json.SyntaxError
@@ -55,11 +64,12 @@ func mapDecodeError(err error) error {
 
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) {
-		field := typeErr.Field
-		if field == "" {
-			field = "cuerpo"
+		// Field vacío = el problema es el cuerpo entero (ej. `[1,2]` o `"hola"`
+		// donde se esperaba un objeto), no un campo concreto.
+		if typeErr.Field == "" {
+			return apperr.BusinessRule("El cuerpo de la solicitud debe ser un objeto JSON.")
 		}
-		return apperr.BusinessRulef("El campo %q tiene un tipo inválido.", field)
+		return apperr.BusinessRulef("El campo %q tiene un tipo inválido.", typeErr.Field)
 	}
 
 	if errors.Is(err, io.EOF) {

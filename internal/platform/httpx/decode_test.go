@@ -17,6 +17,23 @@ type sampleRequest struct {
 	Amount int    `json:"amount"`
 }
 
+// oneMB se escribe a mano A PROPÓSITO: si la prueba usara maxBodyBytes, al
+// cambiar el límite en el código la prueba cambiaría con él y nunca fallaría.
+// El número que define el contrato vive en la prueba.
+const oneMB = 1 << 20
+
+// jsonOfSize arma un JSON válido de exactamente n bytes, para probar el LÍMITE
+// y no un error de sintaxis.
+func jsonOfSize(t *testing.T, n int) string {
+	t.Helper()
+	const prefix, suffix = `{"name":"`, `","amount":1}`
+	body := prefix + strings.Repeat("a", n-len(prefix)-len(suffix)) + suffix
+	if len(body) != n {
+		t.Fatalf("jsonOfSize: len = %d, want %d", len(body), n)
+	}
+	return body
+}
+
 type failingReader struct {
 	err error
 }
@@ -27,7 +44,10 @@ func (f failingReader) Read([]byte) (int, error) {
 
 func TestDecodeJSON(t *testing.T) {
 	tests := []struct {
-		name       string
+		name string
+		// wantDstLen: para el caso grande, comprobar el largo en vez de comparar
+		// un string de 1 MB en el mensaje de error.
+		wantDstLen int
 		body       io.Reader
 		wantDst    sampleRequest
 		wantErr    bool
@@ -57,7 +77,16 @@ func TestDecodeJSON(t *testing.T) {
 			wantMsg:    "El cuerpo de la solicitud está vacío.",
 		},
 		{
-			name:       "JSON mal formado por sintaxis -> 400",
+			name:       "SyntaxError real (falta el :) -> 400",
+			body:       strings.NewReader(`{"name" "Nomina"}`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud no es un JSON válido.",
+		},
+		{
+			// Antes se llamaba "por sintaxis", pero cortar tras la coma da
+			// io.ErrUnexpectedEOF, no *json.SyntaxError.
+			name:       "JSON cortado tras una coma (ErrUnexpectedEOF) -> 400",
 			body:       strings.NewReader(`{"name":"Nomina",`),
 			wantErr:    true,
 			wantStatus: http.StatusBadRequest,
@@ -85,8 +114,34 @@ func TestDecodeJSON(t *testing.T) {
 			wantMsg:    `El campo "extraField" no está permitido.`,
 		},
 		{
-			name:       "cuerpo mayor a 1 MB -> 400",
-			body:       strings.NewReader(`{"name":"` + strings.Repeat("a", int(maxBodyBytes)+1024) + `","amount":1}`),
+			name:       "arreglo en lugar de objeto -> 400",
+			body:       strings.NewReader(`[1,2]`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud debe ser un objeto JSON.",
+		},
+		{
+			name:       "string en lugar de objeto -> 400",
+			body:       strings.NewReader(`"hola"`),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud debe ser un objeto JSON.",
+		},
+		{
+			name:       "exactamente 1 MB -> pasa (borde del limite)",
+			body:       strings.NewReader(jsonOfSize(t, oneMB)),
+			wantDstLen: oneMB - len(`{"name":"","amount":1}`),
+		},
+		{
+			name:       "1 MB + 1 byte -> 400",
+			body:       strings.NewReader(jsonOfSize(t, oneMB+1)),
+			wantErr:    true,
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "El cuerpo de la solicitud supera el tamaño máximo de 1 MB.",
+		},
+		{
+			name:       "objeto valido seguido de mas de 1 MB -> 400 de tamaño",
+			body:       strings.NewReader(`{"name":"a","amount":1}` + strings.Repeat(" ", oneMB)),
 			wantErr:    true,
 			wantStatus: http.StatusBadRequest,
 			wantMsg:    "El cuerpo de la solicitud supera el tamaño máximo de 1 MB.",
@@ -126,6 +181,12 @@ func TestDecodeJSON(t *testing.T) {
 			if !tt.wantErr {
 				if err != nil {
 					t.Fatalf("DecodeJSON() unexpected error: %v", err)
+				}
+				if tt.wantDstLen > 0 {
+					if len(gotDst.Name) != tt.wantDstLen {
+						t.Errorf("len(gotDst.Name) = %d, want %d", len(gotDst.Name), tt.wantDstLen)
+					}
+					return
 				}
 				if gotDst != tt.wantDst {
 					t.Errorf("gotDst = %+v, want %+v", gotDst, tt.wantDst)
