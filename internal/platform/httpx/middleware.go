@@ -1,57 +1,151 @@
 package httpx
 
-// [Esqueleto M02-T05] Completa los TODO(tú) y borra este bloque de pistas al terminar.
-//
-// Un middleware en Go es solo una función:
-//
-//	type Middleware func(http.Handler) http.Handler
-//
-// Recibe el handler "siguiente" y devuelve uno nuevo que hace algo antes y/o
-// después de llamarlo. Es una closure: el handler devuelto "recuerda" a next.
-// (En Spring esto eran los Filter / HandlerInterceptor; aquí no hay framework.)
-//
-// TODO(tú) 1 · El tipo Middleware y Chain(h http.Handler, mws ...Middleware) http.Handler.
-//   Decide el ORDEN y documéntalo: con Chain(h, A, B), ¿la petición pasa
-//   primero por A o por B? La convención más legible: el primero de la lista
-//   es el más externo (A envuelve a B, que envuelve a h). Pista: recorre mws
-//   de atrás hacia adelante.
-//
-// TODO(tú) 2 · statusRecorder: envuelve http.ResponseWriter para saber qué
-//   status se respondió (Logging lo necesita).
-//   - Embebe http.ResponseWriter en un struct y sobrescribe WriteHeader.
-//   - Trampa 1: si el handler nunca llama WriteHeader y solo hace Write, el
-//     status es 200 implícito. ¿Dónde lo capturas? (sobrescribe también Write,
-//     o inicializa el campo con 200).
-//   - Trampa 2: al envolver, el struct pierde las interfaces opcionales del
-//     original (http.Flusher, etc.). Desde Go 1.20 basta con un método
-//     Unwrap() http.ResponseWriter para que http.NewResponseController las
-//     encuentre. Agrégalo.
-//   - Opcional: cuenta los bytes escritos (útil en el log).
-//
-// TODO(tú) 3 · Logging(logger *slog.Logger) Middleware.
-//   Un log por request DESPUÉS de atender: method, path, status, duration
-//   (time.Since). Nivel: Info para < 500, Error para >= 500 (pista: logger.Log
-//   con un slog.Level calculado, en vez de un if con dos llamadas).
-//   Nunca registres el cuerpo ni el header Authorization (ahí viajará el JWT).
-//   ¿Por qué recibir el logger como parámetro y no usar slog.Default()?
-//   (piensa en la prueba).
-//
-// TODO(tú) 4 · Recover(logger *slog.Logger) Middleware.
-//   defer + recover(): si el handler hace panic → log con el valor del panic
-//   y el stack (runtime/debug.Stack()), y responde 500 con APIError
-//   reutilizando WriteError (¿qué error le pasas? que NO filtre el valor del
-//   panic al cliente).
-//   - Trampa 1: http.ErrAbortHandler es un panic "a propósito" que usa la
-//     stdlib para cortar una respuesta. Ese NO se atrapa: vuelve a hacer
-//     panic(rec) para que net/http lo maneje.
-//   - Trampa 2: si el handler ya escribió algo antes del panic, el status ya
-//     salió y no puedes mandar otro. No intentes arreglarlo, solo entiende
-//     por qué (pregunta para el PR).
-//   - ¿Quién va por fuera, Logging o Recover? Si Recover va por fuera, ¿el
-//     log de Logging verá el 500? Responde en el PR con el orden que elegiste.
-//
-// TODO(tú) 5 · Usa la cadena en cmd/api/main.go (newServer): el mux envuelto
-//   con Chain(mux, …). Health debe seguir pasando sus pruebas.
-//
-// 📚 Antes de empezar: `go doc net/http.ResponseController`,
-// `go doc net/http.ErrAbortHandler` y https://go.dev/blog/defer-panic-and-recover.
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"slices"
+	"time"
+)
+
+// Middleware envuelve un http.Handler para añadir comportamiento
+// antes o después de ejecutar el siguiente handler.
+type Middleware func(http.Handler) http.Handler
+
+// Chain compone middlewares alrededor de un handler.
+// El primer middleware de la lista es el más externo.
+// Por ejemplo, Chain(h, A, B) equivale a A(B(h)).
+func Chain(h http.Handler, mws ...Middleware) http.Handler {
+	for _, mw := range slices.Backward(mws) {
+		if mw != nil {
+			h = mw(h)
+		}
+	}
+	return h
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status      int
+	bytes       int
+	wroteHeader bool
+}
+
+func newStatusRecorder(w http.ResponseWriter) *statusRecorder {
+	return &statusRecorder{
+		ResponseWriter: w,
+		status:         http.StatusOK,
+	}
+}
+
+// WriteHeader registra y envía únicamente el primer status.
+func (r *statusRecorder) WriteHeader(status int) {
+	if r.wroteHeader {
+		return
+	}
+
+	r.status = status
+	r.wroteHeader = true
+	r.ResponseWriter.WriteHeader(status)
+}
+
+// Write garantiza que una respuesta sin WriteHeader tenga status 200.
+func (r *statusRecorder) Write(p []byte) (int, error) {
+	if !r.wroteHeader {
+		r.WriteHeader(http.StatusOK)
+	}
+
+	n, err := r.ResponseWriter.Write(p)
+	r.bytes += n
+
+	return n, err
+}
+
+// Unwrap permite a http.ResponseController acceder al ResponseWriter original.
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+// Logging Debe registrar logs el middleware > 500 error en otro caso Info
+func Logging(logger *slog.Logger) Middleware {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			recorder := newStatusRecorder(w)
+			ctx := r.Context()
+
+			defer func(ctx context.Context) {
+				duration := time.Since(start)
+
+				level := slog.LevelInfo
+				if recorder.status >= http.StatusInternalServerError {
+					level = slog.LevelError
+				}
+
+				logger.Log(
+					ctx,
+					level,
+					"HTTP request",
+					"method", r.Method,
+					"path", r.URL.Path,
+					"status", recorder.status,
+					"duration", duration,
+					"bytes", recorder.bytes,
+				)
+			}(ctx)
+
+			next.ServeHTTP(recorder, r)
+		})
+	}
+}
+
+// Recover captura panics, registra el valor y el stack trace, y responde con un error genérico mediante WriteError.
+func Recover(logger *slog.Logger) Middleware {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				rec := recover()
+				if rec == nil {
+					return
+				}
+
+				// Este panic pertenece al mecanismo interno de net/http.
+				// Debemos permitir que net/http lo gestione.
+				if errors.Is(asError(rec), http.ErrAbortHandler) {
+					panic(rec)
+				}
+
+				logger.Error(
+					"panic recuperado durante el procesamiento HTTP",
+					"method", r.Method,
+					"path", r.URL.Path,
+					"panic", rec,
+					"stack", string(debug.Stack()),
+				)
+
+				// No enviar el valor del panic al cliente.
+				WriteError(w, r, errors.New("panic interno recuperado"))
+			}()
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func asError(v any) error {
+	err, ok := v.(error)
+	if !ok {
+		return nil
+	}
+	return err
+}

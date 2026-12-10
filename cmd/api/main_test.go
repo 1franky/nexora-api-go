@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,22 +18,42 @@ import (
 	"github.com/1franky/nexora-api-go/internal/platform/config"
 )
 
+func newTestLogger() (*slog.Logger, *bytes.Buffer) {
+	var buf bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+
+	return logger, &buf
+}
+
 func TestNewServer(t *testing.T) {
+	logger, output := newTestLogger()
+
 	cfg := config.Config{
 		ServerPort: 4321,
 	}
 
-	srv := newServer(cfg)
+	srv := newServer(cfg, logger)
 
 	if srv.Addr != ":4321" {
 		t.Errorf("Addr = %q, want %q", srv.Addr, ":4321")
 	}
 
-	if srv.ReadHeaderTimeout <= 0 {
-		t.Errorf("ReadHeaderTimeout = %v, want > 0", srv.ReadHeaderTimeout)
+	if srv.ReadHeaderTimeout != 5*time.Second {
+		t.Errorf("ReadHeaderTimeout = %v, want %v", srv.ReadHeaderTimeout, 5*time.Second)
 	}
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/actuator/health", nil)
+	if srv.Handler == nil {
+		t.Fatal("Handler no debe ser nil")
+	}
+
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/actuator/health",
+		nil,
+	)
+
 	rec := httptest.NewRecorder()
 
 	srv.Handler.ServeHTTP(rec, req)
@@ -39,23 +61,53 @@ func TestNewServer(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("GET /actuator/health: code = %d, want %d", rec.Code, http.StatusOK)
 	}
+
+	// Comprueba que Logging está integrado en el servidor.
+	if output.Len() == 0 {
+		t.Error("el middleware Logging debería haber registrado la solicitud")
+	}
+
+	var logEntry map[string]any
+
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &logEntry); err != nil {
+		t.Fatalf("no se pudo decodificar el log: %v", err)
+	}
+
+	if got := logEntry["method"]; got != http.MethodGet {
+		t.Errorf("method = %v, want GET", got)
+	}
+
+	if got := logEntry["path"]; got != "/actuator/health" {
+		t.Errorf("path = %v, want /actuator/health", got)
+	}
+
+	if got := logEntry["status"]; got != float64(http.StatusOK) {
+		t.Errorf("status = %v, want 200", got)
+	}
 }
 
 func TestRun(t *testing.T) {
 	t.Run("apagado limpio al cancelar el contexto", func(t *testing.T) {
+		port := getFreePort(t)
+
 		cfg := config.Config{
-			ServerPort: 0,
+			ServerPort: port,
 		}
+
+		logger, _ := newTestLogger()
 
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		errCh := make(chan error, 1)
+
 		go func() {
-			errCh <- run(ctx, cfg)
+			errCh <- run(ctx, cfg, logger)
 		}()
 
-		time.Sleep(50 * time.Millisecond)
+		// Espera a que el servidor realmente esté escuchando.
+		waitForServer(t, port, errCh)
+
 		cancel()
 
 		select {
@@ -63,48 +115,42 @@ func TestRun(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run() = %v, want nil", err)
 			}
-		case <-time.After(2 * time.Second):
+
+		case <-time.After(3 * time.Second):
 			t.Fatal("run no terminó tras cancelar el contexto")
 		}
 	})
 
-	t.Run("error de arranque cuando el puerto ya está ocupado", func(t *testing.T) {
-		var lc net.ListenConfig
-		ln, err := lc.Listen(t.Context(), "tcp", ":0")
+	t.Run("error de arranque cuando el puerto está ocupado", func(t *testing.T) {
+		listener, err := (&net.ListenConfig{}).Listen(
+			context.Background(),
+			"tcp",
+			":0",
+		)
 		if err != nil {
-			t.Fatalf("listen tcp: %v", err)
+			t.Fatalf("no se pudo reservar un puerto: %v", err)
 		}
-		defer func() {
-			_ = ln.Close()
-		}()
+		defer listener.Close()
 
-		tcpAddr, ok := ln.Addr().(*net.TCPAddr)
-		if !ok {
-			t.Fatalf("ln.Addr() es %T, want *net.TCPAddr", ln.Addr())
-		}
+		port := listener.Addr().(*net.TCPAddr).Port
 
 		cfg := config.Config{
-			ServerPort: tcpAddr.Port,
+			ServerPort: port,
+			AppEnv:     "test",
 		}
 
-		ctx, cancel := context.WithCancel(t.Context())
+		logger, _ := newTestLogger()
+
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 
-		errCh := make(chan error, 1)
-		go func() {
-			errCh <- run(ctx, cfg)
-		}()
+		err = run(ctx, cfg, logger)
+		if err == nil {
+			t.Fatal("se esperaba un error al iniciar el servidor")
+		}
 
-		select {
-		case err := <-errCh:
-			if err == nil {
-				t.Fatal("run() = nil, want error (puerto ocupado)")
-			}
-			if !errors.Is(err, syscall.EADDRINUSE) {
-				t.Errorf("run() = %v, want un error que envuelva EADDRINUSE", err)
-			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("run no reportó el error de arranque en 2 s")
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			t.Fatalf("se esperaba EADDRINUSE, se obtuvo: %v", err)
 		}
 	})
 }
@@ -134,24 +180,112 @@ func TestNewLogger(t *testing.T) {
 			wantJSON: false,
 			wantMsg:  "msg=hola",
 		},
+		{
+			name:     "otro entorno usa formato texto",
+			appEnv:   "test",
+			wantJSON: false,
+			wantMsg:  "msg=hola",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
+
 			logger := newLogger(tt.appEnv, &buf)
 			logger.Info("hola", "k", "v")
 
 			line := strings.TrimSpace(buf.String())
+
 			if line == "" {
 				t.Fatal("el logger no escribió nada")
 			}
-			if got := json.Valid([]byte(line)); got != tt.wantJSON {
-				t.Fatalf("appEnv=%q: json.Valid = %v, want %v; línea: %s", tt.appEnv, got, tt.wantJSON, line)
+
+			gotJSON := json.Valid([]byte(line))
+			if gotJSON != tt.wantJSON {
+				t.Fatalf(
+					"appEnv=%q: json.Valid = %v, want %v; línea: %s",
+					tt.appEnv,
+					gotJSON,
+					tt.wantJSON,
+					line,
+				)
 			}
+
 			if !strings.Contains(line, tt.wantMsg) {
-				t.Errorf("appEnv=%q: línea = %s, want que contenga %q", tt.appEnv, line, tt.wantMsg)
+				t.Errorf(
+					"appEnv=%q: línea = %s, want que contenga %q",
+					tt.appEnv,
+					line,
+					tt.wantMsg,
+				)
 			}
 		})
 	}
+}
+
+// getFreePort obtiene un puerto TCP disponible.
+// El listener se cierra antes de devolverlo para que el servidor pueda utilizarlo.
+func getFreePort(t *testing.T) int {
+	t.Helper()
+
+	ln, err := (&net.ListenConfig{}).Listen(
+		context.Background(),
+		"tcp",
+		"127.0.0.1:0",
+	)
+	if err != nil {
+		t.Fatalf("obtener puerto disponible: %v", err)
+	}
+
+	addr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok {
+		_ = ln.Close()
+		t.Fatalf("ln.Addr() es %T, want *net.TCPAddr", ln.Addr())
+	}
+
+	port := addr.Port
+
+	if err := ln.Close(); err != nil {
+		t.Fatalf("cerrar listener temporal: %v", err)
+	}
+
+	return port
+}
+
+// waitForServer espera hasta que el servidor acepte conexiones TCP.
+// También detecta si run termina antes de que el servidor esté disponible.
+func waitForServer(t *testing.T, port int, errCh <-chan error) {
+	t.Helper()
+
+	address := fmt.Sprintf("127.0.0.1:%d", port)
+	deadline := time.Now().Add(3 * time.Second)
+
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-errCh:
+			t.Fatalf("run terminó antes de iniciar el servidor: %v", err)
+		default:
+		}
+
+		dialer := net.Dialer{
+			Timeout: 50 * time.Millisecond,
+		}
+
+		conn, err := dialer.DialContext(
+			context.Background(),
+			"tcp",
+			address,
+		)
+		if err == nil {
+			if closeErr := conn.Close(); closeErr != nil {
+				t.Errorf("cerrar conexión de comprobación: %v", closeErr)
+			}
+			return
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	t.Fatalf("el servidor no comenzó a escuchar en %s", address)
 }
