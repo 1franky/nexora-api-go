@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/1franky/nexora-api-go/internal/platform/apperr"
+	"github.com/1franky/nexora-api-go/internal/platform/validate"
 )
 
 func captureLogs(t *testing.T) *bytes.Buffer {
@@ -265,6 +266,82 @@ func TestWriteError_NilRequest(t *testing.T) {
 	}
 	if body.Message != "Recurso no encontrado." {
 		t.Errorf("body.Message = %q, want %q", body.Message, "Recurso no encontrado.")
+	}
+}
+
+func TestWriteErrorValidation(t *testing.T) {
+	var v validate.Validator
+
+	v.Required("email", "", "El email es obligatorio.")
+	v.MinLen("password", "123", 8,
+		"La contraseña debe tener al menos 8 caracteres.")
+
+	err := v.Err()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/users", nil)
+	rec := httptest.NewRecorder()
+
+	WriteError(rec, req, err)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d",
+			rec.Code, http.StatusBadRequest)
+	}
+
+	var payload APIError
+	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
+		t.Fatalf("error decodificando JSON: %v", err)
+	}
+
+	if payload.Message != "La solicitud contiene datos inválidos." {
+		t.Errorf("message = %q", payload.Message)
+	}
+
+	if len(payload.FieldErrors) != 2 {
+		t.Fatalf("fieldErrors = %d, want 2",
+			len(payload.FieldErrors))
+	}
+
+	if payload.FieldErrors[0].Field != "email" {
+		t.Errorf("primer campo = %q, want email",
+			payload.FieldErrors[0].Field)
+	}
+
+	if payload.FieldErrors[1].Field != "password" {
+		t.Errorf("segundo campo = %q, want password",
+			payload.FieldErrors[1].Field)
+	}
+}
+
+func TestWriteErrorWrappedValidation(t *testing.T) {
+	var v validate.Validator
+	v.Required("email", "", "El email es obligatorio.")
+
+	err := fmt.Errorf("error procesando solicitud: %w", v.Err())
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/users", nil)
+	rec := httptest.NewRecorder()
+
+	WriteError(rec, req, err)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestWriteErrorNonValidationHasEmptyFieldErrors(t *testing.T) {
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/users", nil)
+	rec := httptest.NewRecorder()
+
+	WriteError(rec, req, errors.New("error interno"))
+
+	var payload APIError
+	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
+		t.Fatalf("error decodificando JSON: %v", err)
+	}
+
+	if len(payload.FieldErrors) != 0 {
+		t.Errorf("fieldErrors = %v, want empty",
+			payload.FieldErrors)
 	}
 }
 
