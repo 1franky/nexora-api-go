@@ -58,39 +58,48 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		isKnown = true
 	}
 
-	var path string
-	if r != nil && r.URL != nil {
-		path = r.URL.Path
-	}
-
 	if !isKnown {
 		slog.Error("error interno no controlado",
-			"path", path,
+			"path", requestPath(r),
 			"err", err,
 		)
 	}
 
-	payload := APIError{
-		Timestamp:   time.Now().UTC(),
-		Status:      status,
-		Error:       http.StatusText(status),
-		Message:     msg,
-		Path:        path,
-		FieldErrors: []FieldError{},
-	}
-
 	// Convertir los errores de validate al tipo FieldError de httpx.
+	fieldErrors := []FieldError{}
 	if validationErr != nil {
-		payload.FieldErrors = make([]FieldError, 0, len(validationErr.FieldErrors))
+		fieldErrors = make([]FieldError, 0, len(validationErr.FieldErrors))
 		for _, fieldErr := range validationErr.FieldErrors {
-			payload.FieldErrors = append(payload.FieldErrors, FieldError{
+			fieldErrors = append(fieldErrors, FieldError{
 				Field:   fieldErr.Field,
 				Message: fieldErr.Message,
 			})
 		}
 	}
 
-	WriteJSON(w, status, payload)
+	writeAPIError(w, r, status, msg, fieldErrors)
+}
+
+// [Revisión #11] writeAPIError solo ESCRIBE la respuesta; decidir el status y
+// registrar el error es cosa de quien la llama. Se separó de WriteError para
+// que Recover pueda responder el 500 sin que WriteError vuelva a registrarlo
+// (antes un panic dejaba dos logs de error: el del panic y uno inventado).
+func writeAPIError(w http.ResponseWriter, r *http.Request, status int, msg string, fieldErrors []FieldError) {
+	WriteJSON(w, status, APIError{
+		Timestamp:   time.Now().UTC(),
+		Status:      status,
+		Error:       http.StatusText(status),
+		Message:     msg,
+		Path:        requestPath(r),
+		FieldErrors: fieldErrors,
+	})
+}
+
+func requestPath(r *http.Request) string {
+	if r == nil || r.URL == nil {
+		return ""
+	}
+	return r.URL.Path
 }
 
 func resolveError(err error) (status int, msg string, isKnown bool) {

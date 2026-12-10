@@ -15,9 +15,10 @@ import (
 
 	"github.com/1franky/nexora-api-go/internal/health"
 	"github.com/1franky/nexora-api-go/internal/platform/config"
+	"github.com/1franky/nexora-api-go/internal/platform/httpx"
 )
 
-func newServer(cfg config.Config) *http.Server {
+func newServer(cfg config.Config, logger *slog.Logger) *http.Server {
 	mux := http.NewServeMux()
 	health.Register(mux)
 
@@ -25,24 +26,38 @@ func newServer(cfg config.Config) *http.Server {
 
 	return &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           newHandler(mux, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+}
+
+// newHandler envuelve h con los middlewares globales.
+//
+// [Revisión #11] Se sacó de newServer para poder PROBAR el orden: Logging va
+// por fuera de Recover para que el log de la request vea el 500 que Recover
+// responde. Si se invierte, TestNewHandler_PanicLogs500 falla.
+func newHandler(h http.Handler, logger *slog.Logger) http.Handler {
+	return httpx.Chain(
+		h,
+		httpx.Logging(logger),
+		httpx.Recover(logger),
+	)
 }
 
 func newLogger(appEnv string, w io.Writer) *slog.Logger {
 	if appEnv == "prod" {
 		return slog.New(slog.NewJSONHandler(w, nil))
 	}
+
 	return slog.New(slog.NewTextHandler(w, nil))
 }
 
-func run(ctx context.Context, cfg config.Config) error {
-	srv := newServer(cfg)
+func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	srv := newServer(cfg, logger)
 
 	errCh := make(chan error, 1)
 
-	slog.Info(
+	logger.Info(
 		"nexora-api-go arrancando",
 		"addr", srv.Addr,
 		"port", cfg.ServerPort,
@@ -62,6 +77,7 @@ func run(ctx context.Context, cfg config.Config) error {
 			return fmt.Errorf("listen and serve: %w", err)
 		}
 		return nil
+
 	case <-ctx.Done():
 		// context.WithoutCancel conserva valores si los hubiera sin heredar la cancelación de ctx.
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -74,11 +90,11 @@ func run(ctx context.Context, cfg config.Config) error {
 	}
 }
 
-func runApp(cfg config.Config) error {
+func runApp(cfg config.Config, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	return run(ctx, cfg)
+	return run(ctx, cfg, logger)
 }
 
 func main() {
@@ -88,10 +104,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	slog.SetDefault(newLogger(cfg.AppEnv, os.Stdout))
+	logger := newLogger(cfg.AppEnv, os.Stdout)
+	slog.SetDefault(logger)
 
-	if err := runApp(cfg); err != nil {
-		slog.Error("nexora-api-go detenido con error", "error", err)
+	if err := runApp(cfg, logger); err != nil {
+		logger.Error("nexora-api-go detenido con error", "error", err)
 		os.Exit(1)
 	}
 }
