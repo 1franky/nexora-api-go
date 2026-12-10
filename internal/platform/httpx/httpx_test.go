@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -296,19 +297,14 @@ func TestWriteErrorValidation(t *testing.T) {
 		t.Errorf("message = %q", payload.Message)
 	}
 
-	if len(payload.FieldErrors) != 2 {
-		t.Fatalf("fieldErrors = %d, want 2",
-			len(payload.FieldErrors))
+	// Lista completa (campo + mensaje + orden): comparar solo el campo dejaba
+	// pasar un WriteError que perdiera o cambiara los mensajes.
+	wantFieldErrors := []FieldError{
+		{Field: "email", Message: "El email es obligatorio."},
+		{Field: "password", Message: "La contraseña debe tener al menos 8 caracteres."},
 	}
-
-	if payload.FieldErrors[0].Field != "email" {
-		t.Errorf("primer campo = %q, want email",
-			payload.FieldErrors[0].Field)
-	}
-
-	if payload.FieldErrors[1].Field != "password" {
-		t.Errorf("segundo campo = %q, want password",
-			payload.FieldErrors[1].Field)
+	if !reflect.DeepEqual(payload.FieldErrors, wantFieldErrors) {
+		t.Errorf("fieldErrors =\n  %+v\nwant\n  %+v", payload.FieldErrors, wantFieldErrors)
 	}
 }
 

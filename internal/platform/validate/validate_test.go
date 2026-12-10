@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"reflect"
-	"regexp"
 	"testing"
 )
 
@@ -178,6 +177,9 @@ func TestMinLen(t *testing.T) {
 		{"más caracteres", "123456789", 8, false},
 		{"Unicode", "contraseñ", 9, false},
 		{"Unicode insuficiente", "contrase", 9, true},
+		// Distingue bytes de caracteres: "contrañ" son 7 caracteres pero 8 bytes.
+		// Con len() pasaría; contando caracteres debe fallar.
+		{"bytes alcanzan pero caracteres no", "contrañ", 8, true},
 	}
 
 	for _, tt := range tests {
@@ -239,17 +241,28 @@ func TestPattern(t *testing.T) {
 		{"moneda válida", "MXN", `[A-Z]{3}`, false},
 		{"minúsculas", "mxn", `[A-Z]{3}`, true},
 		{"caracteres adicionales", "MXN123", `[A-Z]{3}`, true},
+		{"prefijo extra", "1MXN", `[A-Z]{3}`, true},
+		// FindStringIndex devolvía "a" (la coincidencia más a la izquierda) y se
+		// rechazaba "ab". Con ^(?:…)$ el motor prueba la rama que cubre todo.
+		{"alternancia: rama larga", "ab", `a|ab`, false},
+		{"alternancia: rama corta", "a", `a|ab`, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var v Validator
-			re := regexp.MustCompile(tt.pattern)
+			re := MustPattern(tt.pattern)
 
 			v.Pattern("value", tt.value, re, "Formato inválido")
 
-			if got := v.Err() != nil; got != tt.wantErr {
-				t.Errorf("got error=%v, want %v", got, tt.wantErr)
+			// Contar errores, no solo mirar si hay: la versión anterior
+			// agregaba el MISMO error dos veces y `err != nil` no lo veía.
+			want := 0
+			if tt.wantErr {
+				want = 1
+			}
+			if got := len(fieldErrors(t, v.Err())); got != want {
+				t.Errorf("len(fieldErrors) = %d, want %d", got, want)
 			}
 		})
 	}
@@ -405,5 +418,93 @@ func TestValidationErrorError(t *testing.T) {
 
 	if got := err.Error(); got != expected {
 		t.Errorf("Error() = %q, want %q", got, expected)
+	}
+}
+
+// fieldErrors devuelve la lista de errores de err (nil si err es nil).
+func fieldErrors(t *testing.T, err error) []FieldError {
+	t.Helper()
+	if err == nil {
+		return nil
+	}
+	var ve *ValidationError
+	if !errors.As(err, &ve) {
+		t.Fatalf("err = %T, want *ValidationError", err)
+	}
+	return ve.FieldErrors
+}
+
+// currencyRe se compila una vez, como se hará en los handlers.
+var currencyRe = MustPattern(`[A-Z]{3}`)
+
+// TestParityWithKotlin fija CUÁNTOS errores y en qué orden devuelve Bean
+// Validation con los DTOs reales de nexora-api (UserDtos, AccountDtos).
+func TestParityWithKotlin(t *testing.T) {
+	tests := []struct {
+		name     string
+		validate func(v *Validator)
+		want     []FieldError
+	}{
+		{
+			name: "email vacío: @Email acepta \"\", solo falla @NotBlank",
+			validate: func(v *Validator) {
+				v.Required("email", "", "El email es obligatorio.")
+				v.Email("email", "", "El email no es válido.")
+			},
+			want: []FieldError{{Field: "email", Message: "El email es obligatorio."}},
+		},
+		{
+			name: "password vacío: fallan @NotBlank y @Size(min=8)",
+			validate: func(v *Validator) {
+				v.Required("password", "", "La contraseña es obligatoria.")
+				v.MinLen("password", "", 8, "La contraseña debe tener al menos 8 caracteres.")
+			},
+			want: []FieldError{
+				{Field: "password", Message: "La contraseña es obligatoria."},
+				{Field: "password", Message: "La contraseña debe tener al menos 8 caracteres."},
+			},
+		},
+		{
+			name: "currency vacío: @Pattern NO se salta \"\"",
+			validate: func(v *Validator) {
+				v.Required("currency", "", "La moneda es obligatoria.")
+				v.Pattern("currency", "", currencyRe, "La moneda debe ser un código ISO 4217 de 3 letras (ej. MXN).")
+			},
+			want: []FieldError{
+				{Field: "currency", Message: "La moneda es obligatoria."},
+				{Field: "currency", Message: "La moneda debe ser un código ISO 4217 de 3 letras (ej. MXN)."},
+			},
+		},
+		{
+			name: "currency en minúsculas: solo falla @Pattern",
+			validate: func(v *Validator) {
+				v.Required("currency", "mxn", "La moneda es obligatoria.")
+				v.Pattern("currency", "mxn", currencyRe, "La moneda debe ser un código ISO 4217 de 3 letras (ej. MXN).")
+			},
+			want: []FieldError{
+				{Field: "currency", Message: "La moneda debe ser un código ISO 4217 de 3 letras (ej. MXN)."},
+			},
+		},
+		{
+			name: "todo válido: Err() == nil",
+			validate: func(v *Validator) {
+				v.Required("email", "ana@example.com", "El email es obligatorio.")
+				v.Email("email", "ana@example.com", "El email no es válido.")
+				v.Pattern("currency", "MXN", currencyRe, "La moneda debe ser un código ISO 4217 de 3 letras (ej. MXN).")
+			},
+			want: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var v Validator
+			tt.validate(&v)
+
+			got := fieldErrors(t, v.Err())
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("fieldErrors =\n  %+v\nwant\n  %+v", got, tt.want)
+			}
+		})
 	}
 }
