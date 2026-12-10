@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/1franky/nexora-api-go/internal/platform/apperr"
+	"github.com/1franky/nexora-api-go/internal/platform/validate"
 )
 
 const genericInternalErrorMessage = "Ocurrió un error interno inesperado."
@@ -48,6 +49,15 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	status, msg, isKnown := resolveError(err)
 
+	// Detectar errores de validación, incluso si están envueltos.
+	var validationErr *validate.ValidationError
+
+	if errors.As(err, &validationErr) {
+		status = http.StatusBadRequest
+		msg = "La solicitud contiene datos inválidos."
+		isKnown = true
+	}
+
 	var path string
 	if r != nil && r.URL != nil {
 		path = r.URL.Path
@@ -67,6 +77,17 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		Message:     msg,
 		Path:        path,
 		FieldErrors: []FieldError{},
+	}
+
+	// Convertir los errores de validate al tipo FieldError de httpx.
+	if validationErr != nil {
+		payload.FieldErrors = make([]FieldError, 0, len(validationErr.FieldErrors))
+		for _, fieldErr := range validationErr.FieldErrors {
+			payload.FieldErrors = append(payload.FieldErrors, FieldError{
+				Field:   fieldErr.Field,
+				Message: fieldErr.Message,
+			})
+		}
 	}
 
 	WriteJSON(w, status, payload)
