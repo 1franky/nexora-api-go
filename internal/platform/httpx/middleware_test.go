@@ -278,7 +278,11 @@ func TestLogging(t *testing.T) {
 		})
 	}
 
-	t.Run("logger nil utiliza slog.Default", func(_ *testing.T) {
+	// [Revisión #11] Antes esta subprueba no comprobaba nada (solo que no hubiera
+	// panic). Ahora verifica que la línea sale por slog.Default.
+	t.Run("logger nil utiliza slog.Default", func(t *testing.T) {
+		defaultLogs := captureLogs(t)
+
 		handler := Logging(nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		}))
@@ -287,11 +291,18 @@ func TestLogging(t *testing.T) {
 			httptest.NewRecorder(),
 			httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil),
 		)
+
+		if !strings.Contains(defaultLogs.String(), "status=200") {
+			t.Errorf("slog.Default = %q, want una línea con status=200", defaultLogs.String())
+		}
 	})
 }
 
 func TestRecover(t *testing.T) {
 	t.Run("recupera panic y responde 500", func(t *testing.T) {
+		// [Revisión #11] defaultLogs captura slog.Default (el que usa WriteError).
+		// Debe quedar VACÍO: el panic se registra una sola vez, con el logger de Recover.
+		defaultLogs := captureLogs(t)
 		logger, output := newTestLogger()
 
 		handler := Recover(logger)(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
@@ -320,6 +331,22 @@ func TestRecover(t *testing.T) {
 		if !strings.Contains(output.String(), "stack") {
 			t.Error("el log debería contener el stack trace")
 		}
+
+		if got := strings.Count(strings.TrimSpace(output.String()), "\n") + 1; got != 1 {
+			t.Errorf("líneas de log de Recover = %d, want 1:\n%s", got, output.String())
+		}
+
+		if defaultLogs.Len() != 0 {
+			t.Errorf("un panic debe dejar UN solo log; WriteError registró además:\n%s", defaultLogs.String())
+		}
+
+		var body APIError
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatalf("el cuerpo no es un APIError: %v", err)
+		}
+		if body.Message != genericInternalErrorMessage || body.Path != "/panic" || body.FieldErrors == nil {
+			t.Errorf("APIError = %+v, want mensaje genérico, path /panic y fieldErrors []", body)
+		}
 	})
 
 	t.Run("propaga ErrAbortHandler", func(t *testing.T) {
@@ -332,7 +359,7 @@ func TestRecover(t *testing.T) {
 		defer func() {
 			rec := recover()
 
-			if !errors.Is(asError(rec), http.ErrAbortHandler) {
+			if rec != http.ErrAbortHandler { //nolint:errorlint // centinela de net/http, nunca va envuelto
 				t.Fatalf("panic: got %v, want http.ErrAbortHandler", rec)
 			}
 		}()
@@ -371,7 +398,10 @@ func TestRecover(t *testing.T) {
 		}
 	})
 
-	t.Run("logger nil utiliza slog.Default", func(_ *testing.T) {
+	// [Revisión #11] Igual que en Logging: ahora comprueba que el panic sale por slog.Default.
+	t.Run("logger nil utiliza slog.Default", func(t *testing.T) {
+		defaultLogs := captureLogs(t)
+
 		handler := Recover(nil)(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			panic("boom")
 		}))
@@ -380,6 +410,10 @@ func TestRecover(t *testing.T) {
 			httptest.NewRecorder(),
 			httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil),
 		)
+
+		if !strings.Contains(defaultLogs.String(), "boom") {
+			t.Errorf("slog.Default = %q, want el valor del panic", defaultLogs.String())
+		}
 	})
 }
 

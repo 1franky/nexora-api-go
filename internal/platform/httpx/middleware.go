@@ -2,7 +2,6 @@ package httpx
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -60,7 +59,10 @@ func (r *statusRecorder) Write(p []byte) (int, error) {
 	n, err := r.ResponseWriter.Write(p)
 	r.bytes += n
 
-	return n, err
+	// [Revisión #11] wrapcheck se silencia SOLO aquí y con la razón: un
+	// decorador de ResponseWriter debe devolver el error tal cual (contrato
+	// de io.Writer). Cambiar el .yml lo apagaría en todo el proyecto.
+	return n, err //nolint:wrapcheck // decorador de ResponseWriter: el error se devuelve tal cual (contrato de io.Writer)
 }
 
 // Unwrap permite a http.ResponseController acceder al ResponseWriter original.
@@ -68,7 +70,13 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter {
 	return r.ResponseWriter
 }
 
-// Logging Debe registrar logs el middleware > 500 error en otro caso Info
+// Logging registra una línea por request, al terminar de atenderla: método,
+// ruta, status, duración y bytes escritos. Usa nivel Error si el status es
+// >= 500 e Info en otro caso. Nunca registra el cuerpo ni los headers (el
+// header Authorization llevará el JWT).
+//
+// Debe ir POR FUERA de Recover (Chain(h, Logging, Recover)) para ver el 500
+// que Recover responde cuando hay un panic.
 func Logging(logger *slog.Logger) Middleware {
 	if logger == nil {
 		logger = slog.Default()
@@ -80,6 +88,9 @@ func Logging(logger *slog.Logger) Middleware {
 			recorder := newStatusRecorder(w)
 			ctx := r.Context()
 
+			// [Revisión #11] ctx se pasa como parámetro a propósito: el linter
+			// contextcheck exige que una función que usa un contexto lo reciba
+			// explícitamente. (Claude sugirió quitarlo en la ronda 1; era incorrecto.)
 			defer func(ctx context.Context) {
 				duration := time.Since(start)
 
@@ -121,7 +132,11 @@ func Recover(logger *slog.Logger) Middleware {
 
 				// Este panic pertenece al mecanismo interno de net/http.
 				// Debemos permitir que net/http lo gestione.
-				if errors.Is(asError(rec), http.ErrAbortHandler) {
+				// [Revisión #11] Comparación directa, como hace la propia stdlib
+				// (net/http compara `v != ErrAbortHandler`): el panic lleva el
+				// valor centinela tal cual, nunca envuelto, así que asError +
+				// errors.Is sobraban.
+				if rec == http.ErrAbortHandler { //nolint:errorlint // centinela de net/http, nunca va envuelto
 					panic(rec)
 				}
 
@@ -133,19 +148,12 @@ func Recover(logger *slog.Logger) Middleware {
 					"stack", string(debug.Stack()),
 				)
 
-				// No enviar el valor del panic al cliente.
-				WriteError(w, r, errors.New("panic interno recuperado"))
+				// No enviar el valor del panic al cliente. writeAPIError no registra
+				// nada: el panic ya quedó en el log de arriba (un solo log por panic).
+				writeAPIError(w, r, http.StatusInternalServerError, genericInternalErrorMessage, []FieldError{})
 			}()
 
 			next.ServeHTTP(w, r)
 		})
 	}
-}
-
-func asError(v any) error {
-	err, ok := v.(error)
-	if !ok {
-		return nil
-	}
-	return err
 }

@@ -86,6 +86,49 @@ func TestNewServer(t *testing.T) {
 	}
 }
 
+// [Revisión #11] Prueba la decisión de diseño del PR: con Logging por fuera de
+// Recover, el log de la request registra el 500 con nivel ERROR. Antes se podía
+// invertir el orden en newHandler sin que ninguna prueba fallara.
+func TestNewHandler_PanicLogs500(t *testing.T) {
+	logger, output := newTestLogger()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/panic", func(_ http.ResponseWriter, _ *http.Request) {
+		panic("boom")
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/panic", nil)
+
+	newHandler(mux, logger).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("code = %d, want 500", rec.Code)
+	}
+
+	// Busca la línea de Logging (msg "HTTP request") entre las del logger.
+	var requestLog map[string]any
+	for line := range strings.Lines(output.String()) {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("línea de log no es JSON: %q", line)
+		}
+		if entry["msg"] == "HTTP request" {
+			requestLog = entry
+		}
+	}
+
+	if requestLog == nil {
+		t.Fatalf("no hay log de Logging; logs:\n%s", output.String())
+	}
+	if got := requestLog["status"]; got != float64(http.StatusInternalServerError) {
+		t.Errorf("status en el log = %v, want 500 (¿Recover quedó por fuera de Logging?)", got)
+	}
+	if got := requestLog["level"]; got != "ERROR" {
+		t.Errorf("level = %v, want ERROR", got)
+	}
+}
+
 func TestRun(t *testing.T) {
 	t.Run("apagado limpio al cancelar el contexto", func(t *testing.T) {
 		port := getFreePort(t)

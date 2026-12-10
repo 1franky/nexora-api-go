@@ -22,19 +22,26 @@ func newServer(cfg config.Config, logger *slog.Logger) *http.Server {
 	mux := http.NewServeMux()
 	health.Register(mux)
 
-	handler := httpx.Chain(
-		mux,
-		httpx.Logging(logger),
-		httpx.Recover(logger),
-	)
-
 	addr := fmt.Sprintf(":%d", cfg.ServerPort)
 
 	return &http.Server{
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           newHandler(mux, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+}
+
+// newHandler envuelve h con los middlewares globales.
+//
+// [Revisión #11] Se sacó de newServer para poder PROBAR el orden: Logging va
+// por fuera de Recover para que el log de la request vea el 500 que Recover
+// responde. Si se invierte, TestNewHandler_PanicLogs500 falla.
+func newHandler(h http.Handler, logger *slog.Logger) http.Handler {
+	return httpx.Chain(
+		h,
+		httpx.Logging(logger),
+		httpx.Recover(logger),
+	)
 }
 
 func newLogger(appEnv string, w io.Writer) *slog.Logger {
