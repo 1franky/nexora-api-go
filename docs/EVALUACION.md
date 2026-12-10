@@ -85,6 +85,6 @@ Se califica de 0 a 10 y se registra abajo.
 
 ### Nivel actual
 
-🌳 **Gopher intermedio** — promedio 15.4/20 en las últimas 5 entregas (16, 14, 16, 15 y 16 del #6/#7). Las pruebas llegaron a 4 por primera vez (#11) y el manejo de errores es constante. Lo que frena: `make check` en rojo o sin revisar al abrir el PR (#8, #11) y pedir que Claude corrija la ronda 2 (4 de los últimos 5 PRs asistidos).
+🌳 **Gopher intermedio** — promedio 15.4/20 en las últimas 5 entregas (16, 16, 14, 16, 15). Las pruebas llegaron a 4 por primera vez (#11) y el manejo de errores es constante. Lo que frena: `make check` en rojo o sin revisar al abrir el PR (#8, #11) y pedir que Claude corrija la ronda 2 (4 de los últimos 5 PRs asistidos).
 
 Nota: los criterios que no aplican a una tarea se marcan *n/a* y el total se escala a 20.
