@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **9 / 68**
+Progreso: **10 / 68**
 
 ---
 
@@ -65,7 +65,7 @@ Progreso: **9 / 68**
 - [x] **M02-T03 · Decodificar requests.** `httpx.DecodeJSON(r, &dst)`: rechaza JSON mal formado,
   campos desconocidos (`DisallowUnknownFields`) y cuerpos > 1 MB → 400 con `APIError`.
   - ✅ Pruebas para cada caso.
-- [ ] **M02-T04 · Validación.** Paquete `validate` con un acumulador de errores de campo y
+- [x] **M02-T04 · Validación.** Paquete `validate` con un acumulador de errores de campo y
   helpers (`Required`, `Email`, `MinLen`, `Pattern`, `OneOf`, `Positive`…). Si hay errores →
   400 `"La solicitud contiene datos inválidos."` + `fieldErrors` con los **mismos mensajes que Kotlin**
   (búscalos en los `*Dtos.kt`).
