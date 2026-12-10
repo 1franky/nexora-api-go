@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **10 / 68**
+Progreso: **11 / 68**
 
 ---
 
@@ -70,7 +70,7 @@ Progreso: **10 / 68**
   400 `"La solicitud contiene datos inválidos."` + `fieldErrors` con los **mismos mensajes que Kotlin**
   (búscalos en los `*Dtos.kt`).
   - ✅ Pruebas en tabla del validador. Cero dependencias externas.
-- [ ] **M02-T05 · Middlewares.** `Logging` (método, ruta, status, duración — necesitarás envolver
+- [x] **M02-T05 · Middlewares.** `Logging` (método, ruta, status, duración — necesitarás envolver
   `ResponseWriter`), `Recover` (un `panic` → 500 + log, el servidor sigue vivo) y `Chain(h, mws...)`.
   - ✅ Prueba de que un handler que hace `panic` devuelve 500 y la siguiente petición funciona.
 
