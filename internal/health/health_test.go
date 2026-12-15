@@ -118,3 +118,18 @@ func TestHealth_JSON(t *testing.T) {
 		t.Errorf("decoded response = %+v, want %+v", got, want)
 	}
 }
+
+// [Esqueleto M03-T01] Borra el t.Skip al empezar.
+//
+// TestHealth_Database. Tabla con un doble de tu interfaz (sin Docker):
+//   - el ping responde nil → 200 y "UP".
+//   - el ping devuelve error → 503 y el cuerpo exacto con "DOWN".
+//   - el ping tarda más que tu timeout (respeta el ctx: select sobre
+//     ctx.Done()) → 503, en un tiempo acotado.
+//   - HEAD con la BD caída → 503.
+//
+// Mutaciones que deben morir:
+//   - responder 200 aunque el ping falle
+//   - "DOWN" con status 200, o "UP" con 503
+//   - ping sin timeout propio
+func TestHealth_Database(t *testing.T) { t.Skip("TODO(tú)") }
