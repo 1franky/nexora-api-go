@@ -32,10 +32,6 @@ func newServer(cfg config.Config, logger *slog.Logger) *http.Server {
 }
 
 // newHandler envuelve h con los middlewares globales.
-//
-// [Revisión #11] Se sacó de newServer para poder PROBAR el orden: Logging va
-// por fuera de Recover para que el log de la request vea el 500 que Recover
-// responde. Si se invierte, TestNewHandler_PanicLogs500 falla.
 func newHandler(h http.Handler, logger *slog.Logger) http.Handler {
 	return httpx.Chain(
 		h,

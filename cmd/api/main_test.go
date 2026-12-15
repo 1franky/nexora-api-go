@@ -86,9 +86,6 @@ func TestNewServer(t *testing.T) {
 	}
 }
 
-// [Revisión #11] Prueba la decisión de diseño del PR: con Logging por fuera de
-// Recover, el log de la request registra el 500 con nivel ERROR. Antes se podía
-// invertir el orden en newHandler sin que ninguna prueba fallara.
 func TestNewHandler_PanicLogs500(t *testing.T) {
 	logger, output := newTestLogger()
 

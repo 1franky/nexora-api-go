@@ -59,9 +59,6 @@ func (r *statusRecorder) Write(p []byte) (int, error) {
 	n, err := r.ResponseWriter.Write(p)
 	r.bytes += n
 
-	// [Revisión #11] wrapcheck se silencia SOLO aquí y con la razón: un
-	// decorador de ResponseWriter debe devolver el error tal cual (contrato
-	// de io.Writer). Cambiar el .yml lo apagaría en todo el proyecto.
 	return n, err //nolint:wrapcheck // decorador de ResponseWriter: el error se devuelve tal cual (contrato de io.Writer)
 }
 
@@ -88,9 +85,6 @@ func Logging(logger *slog.Logger) Middleware {
 			recorder := newStatusRecorder(w)
 			ctx := r.Context()
 
-			// [Revisión #11] ctx se pasa como parámetro a propósito: el linter
-			// contextcheck exige que una función que usa un contexto lo reciba
-			// explícitamente. (Claude sugirió quitarlo en la ronda 1; era incorrecto.)
 			defer func(ctx context.Context) {
 				duration := time.Since(start)
 

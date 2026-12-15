@@ -300,8 +300,6 @@ func TestLogging(t *testing.T) {
 
 func TestRecover(t *testing.T) {
 	t.Run("recupera panic y responde 500", func(t *testing.T) {
-		// [Revisión #11] defaultLogs captura slog.Default (el que usa WriteError).
-		// Debe quedar VACÍO: el panic se registra una sola vez, con el logger de Recover.
 		defaultLogs := captureLogs(t)
 		logger, output := newTestLogger()
 
