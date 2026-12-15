@@ -12,9 +12,6 @@ import (
 
 // Database es lo único que health necesita de la base: poder hacerle ping.
 // *pgxpool.Pool la cumple sin declararlo (las interfaces en Go son implícitas).
-//
-// [Asistida M03-T01] La interfaz la declara health, que es quien la USA: así
-// health no importa pgxpool y en las pruebas basta un doble de un método.
 type Database interface {
 	Ping(ctx context.Context) error
 }

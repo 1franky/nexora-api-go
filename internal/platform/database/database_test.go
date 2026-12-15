@@ -1,6 +1,3 @@
-// [Asistida M03-T01] Paquete database_test (caja negra): dbtest importa
-// database, así que una prueba dentro de `package database` que importe dbtest
-// formaría un ciclo de imports.
 package database_test
 
 import (

@@ -27,10 +27,6 @@ const image = "postgres:16-alpine"
 
 // New arranca un Postgres en un contenedor, le aplica db/migrations y devuelve
 // un pool conectado. El contenedor y el pool se limpian solos al terminar t.
-//
-// [Asistida M03-T01] Sin Docker la prueba FALLA (no se salta en silencio): una
-// prueba de integración que se salta sola nunca avisa que dejó de correr. Para
-// omitirla a propósito: `go test -short ./...`.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
