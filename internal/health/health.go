@@ -3,10 +3,16 @@
 package health
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 )
+
+type Database interface {
+	Ping(ctx context.Context) error
+}
 
 // [Esqueleto M03-T01] Completa los TODO(tú) y borra este bloque de pistas al terminar.
 //
@@ -34,25 +40,38 @@ type response struct {
 	Status string   `json:"status"`
 }
 
+const pingTimeout = 2 * time.Second
+
 // Register añade al mux la ruta GET /actuator/health.
-func Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /actuator/health", handleHealth)
+func Register(mux *http.ServeMux, db Database) {
+	mux.HandleFunc("GET /actuator/health", handleHealth(db))
 }
 
-func handleHealth(w http.ResponseWriter, _ *http.Request) {
-	payload := response{
-		Groups: []string{"liveness", "readiness"},
-		Status: "UP",
-	}
+func handleHealth(db Database) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		payload := response{
+			Groups: []string{"liveness", "readiness"},
+			Status: "UP",
+		}
 
-	// 1. Headers antes de WriteHeader y antes de escribir el cuerpo.
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		statusCode := http.StatusOK
 
-	// 2. Código de estado antes de escribir el cuerpo.
-	w.WriteHeader(http.StatusOK)
+		// Comprobar disponibilidad de PostgreSQL.
+		ctx, cancel := context.WithTimeout(r.Context(), pingTimeout)
+		defer cancel()
 
-	// 3. Cuerpo al final; si Encode falla tras WriteHeader, ya no se puede cambiar el status code.
-	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		slog.Error("failed to encode health response", "error", err)
+		if err := db.Ping(ctx); err != nil {
+			payload.Status = "DOWN"
+			statusCode = http.StatusServiceUnavailable
+
+			slog.Warn("database health check failed", "error", err)
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(statusCode)
+
+		if err := json.NewEncoder(w).Encode(payload); err != nil {
+			slog.Error("failed to encode health response", "error", err)
+		}
 	}
 }
