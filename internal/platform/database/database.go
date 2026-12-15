@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// connectionTimeout acota el Ping inicial: si Postgres acepta la conexión TCP
+// pero no responde, Connect no se queda colgado esperando al ctx de quien llama.
 const connectionTimeout = 5 * time.Second
 
 // Connect creates a PostgreSQL connection pool and verifies connectivity.
@@ -28,11 +30,3 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 
 	return pool, nil
 }
-
-// TODO(tú) 3 · El helper de pruebas está en el paquete dbtest (ver ahí).
-//
-// TODO(tú) 4 · Health con la BD (ver el bloque en internal/health/health.go).
-//
-// 📚 Antes de empezar: `go doc github.com/jackc/pgx/v5/pgxpool.New`,
-// `go doc github.com/jackc/pgx/v5/pgxpool.Pool.Ping` y la sección
-// "Connection pool" del README de pgx.

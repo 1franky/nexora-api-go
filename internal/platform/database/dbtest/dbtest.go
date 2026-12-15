@@ -1,53 +1,98 @@
 // Package dbtest levanta un Postgres desechable para las pruebas de integración.
+//
+// Es un paquete normal (no un _test.go) para que lo importen las pruebas de
+// cualquier paquete: users en M03-T02, categories en M05, etc. Es la misma idea
+// que net/http/httptest.
 package dbtest
 
-// [Esqueleto M03-T01] Completa los TODO(tú) y borra este bloque de pistas al terminar.
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/golang-migrate/migrate/v4"
+	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5" // driver pgx5:// de migrate
+	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/1franky/nexora-api-go/db"
+	"github.com/1franky/nexora-api-go/internal/platform/database"
+)
+
+// image es la MISMA imagen que compose.yaml: lo que pasa en pruebas pasa en dev.
+const image = "postgres:16-alpine"
+
+// New arranca un Postgres en un contenedor, le aplica db/migrations y devuelve
+// un pool conectado. El contenedor y el pool se limpian solos al terminar t.
 //
-// ¿Por qué un paquete aparte y no un archivo _test.go? Los _test.go solo los
-// ve su propio paquete. En M03-T02 las pruebas de users necesitarán una BD, y
-// en M05 las de categories, etc. Un paquete normal (dbtest) lo pueden
-// importar todas. Lo mismo hace la stdlib con net/http/httptest.
-//
-// TODO(tú) 1 · New(t *testing.T) *pgxpool.Pool
-//   Arranca un contenedor postgres:16-alpine (la MISMA imagen que compose.yaml),
-//   aplica las migraciones y devuelve un pool conectado. Si algo falla:
-//   t.Fatalf, sin devolver el error. Un helper de pruebas que devuelve error
-//   obliga a cada prueba a repetir el mismo if.
-//   - Llama t.Helper() primero: así, si falla, el error apunta a la línea de
-//     la prueba que llamó a New y no a dbtest.
-//   - Limpieza con t.Cleanup: el pool y el contenedor. ¿En qué orden? Los
-//     Cleanup corren al revés de como se registran (como defer).
-//     testcontainers.CleanupContainer(t, ctr) ya registra el suyo.
-//   - Módulo: github.com/testcontainers/testcontainers-go/modules/postgres.
-//     Mira `go doc .../modules/postgres.Run` y las opciones With* y
-//     BasicWaitStrategies (sin una estrategia de espera, a veces te conectas
-//     antes de que Postgres acepte conexiones).
-//   - ConnectionString(ctx, "sslmode=disable") te da la URL. Usa TU Connect
-//     de database para abrir el pool: así la prueba también lo cubre.
-//
-// TODO(tú) 2 · Migraciones con golang-migrate (las mismas db/migrations que
-//   aplica db/init en Docker).
-//   - El driver se registra con un import en blanco (`_ "..."`), como
-//     database/sql. Necesitas dos: uno de source (de dónde salen los .sql) y
-//     uno de database. Para pgx v5 el esquema de la URL es pgx5:// (no
-//     postgres://): ¿cómo conviertes una en la otra?
-//   - m.Up() devuelve migrate.ErrNoChange si no había nada que aplicar. Eso
-//     no es un fallo. Compáralo con errors.Is.
-//   - Trampa: la ruta. `go test` corre con el directorio del PAQUETE como
-//     directorio actual, no la raíz del repo. Una ruta relativa
-//     "db/migrations" funciona desde un paquete y falla desde otro. Opciones:
-//       a) go:embed. Un paquete en db/ que embebe migrations/*.sql, más el
-//          source iofs de migrate. Funciona igual desde cualquier paquete
-//          y también en el binario.
-//       b) runtime.Caller(0) para ubicar este archivo y subir hasta la raíz.
-//     Elige una y explica en el PR por qué.
-//   - Verifica la versión con m.Version(): debe ser 15 y dirty=false.
-//
-// TODO(tú) 3 · Decide qué pasa si Docker no está corriendo (el CI sí lo tiene).
-//   ¿Falla la prueba o se salta (t.Skip)? Si se salta en tu Mac, ¿cómo te
-//   enteras de que nunca corrió? Una opción: saltar solo con `go test -short`
-//   (testing.Short()). Explica tu decisión en el PR.
-//
-// Costo: cada contenedor tarda ~3–6 s. Por ahora, uno por prueba está bien. Si
-// en M03-T02 hay muchas pruebas, la idea es compartirlo con TestMain. No lo
-// optimices todavía.
+// [Asistida M03-T01] Sin Docker la prueba FALLA (no se salta en silencio): una
+// prueba de integración que se salta sola nunca avisa que dejó de correr. Para
+// omitirla a propósito: `go test -short ./...`.
+func New(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+
+	if testing.Short() {
+		t.Skip("dbtest: prueba de integración (requiere Docker); omitida con -short")
+	}
+
+	ctx := t.Context()
+
+	ctr, err := postgres.Run(ctx, image,
+		postgres.WithDatabase("nexora"),
+		postgres.WithUsername("nexora"),
+		postgres.WithPassword("nexora"),
+		postgres.BasicWaitStrategies(),
+	)
+	// Se registra ANTES de revisar err: si Run falló a medias, el contenedor
+	// puede existir igual. CleanupContainer tolera ctr nil.
+	testcontainers.CleanupContainer(t, ctr)
+	if err != nil {
+		t.Fatalf("dbtest: arrancar postgres (¿Docker está corriendo?): %v", err)
+	}
+
+	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatalf("dbtest: connection string: %v", err)
+	}
+
+	if err := migrateUp(url); err != nil {
+		t.Fatalf("dbtest: %v", err)
+	}
+
+	pool, err := database.Connect(ctx, url)
+	if err != nil {
+		t.Fatalf("dbtest: %v", err)
+	}
+	// Los Cleanup corren al revés: primero se cierra el pool y luego se
+	// destruye el contenedor (registrado arriba).
+	t.Cleanup(pool.Close)
+
+	return pool
+}
+
+// migrateUp aplica las migraciones embebidas. golang-migrate usa el esquema
+// pgx5:// para el driver de pgx v5; la URL de testcontainers es postgres://.
+func migrateUp(url string) (err error) {
+	src, err := iofs.New(db.Migrations, "migrations")
+	if err != nil {
+		return fmt.Errorf("leer migraciones: %w", err)
+	}
+
+	m, err := migrate.NewWithSourceInstance("iofs", src, "pgx5://"+strings.TrimPrefix(url, "postgres://"))
+	if err != nil {
+		return fmt.Errorf("preparar migrate: %w", err)
+	}
+	defer func() {
+		srcErr, dbErr := m.Close()
+		err = errors.Join(err, srcErr, dbErr)
+	}()
+
+	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return fmt.Errorf("aplicar migraciones: %w", err)
+	}
+
+	return nil
+}

@@ -10,39 +10,26 @@ import (
 	"time"
 )
 
+// Database es lo único que health necesita de la base: poder hacerle ping.
+// *pgxpool.Pool la cumple sin declararlo (las interfaces en Go son implícitas).
+//
+// [Asistida M03-T01] La interfaz la declara health, que es quien la USA: así
+// health no importa pgxpool y en las pruebas basta un doble de un método.
 type Database interface {
 	Ping(ctx context.Context) error
 }
-
-// [Esqueleto M03-T01] Completa los TODO(tú) y borra este bloque de pistas al terminar.
-//
-// TODO(tú) 4 · Health consulta la BD. Si no responde → 503 con
-//   {"groups":["liveness","readiness"],"status":"DOWN"} (Spring Actuator
-//   responde 503 cuando el estado es DOWN, con el mismo cuerpo que UP).
-//   - Dependencia: health NO debe importar pgxpool. Declara AQUÍ una interfaz
-//     mínima con solo el método que necesitas (mira la firma de
-//     pgxpool.Pool.Ping). *pgxpool.Pool la cumple sin decir nada: en Go las
-//     interfaces se cumplen implícitamente. Esta es la idea central de
-//     M03-T03: la interfaz la declara quien la USA.
-//   - Register tendrá que recibirla. ¿Cómo pasa del Register al handler? (Una
-//     closure, igual que tus middlewares.)
-//   - Timeout del ping: el ctx del request vive mientras el cliente espere.
-//     Pon un límite corto propio (Spring no lo hace, pero un health que
-//     tarda 30 s no sirve para nada).
-//   - ¿Registras el error del ping? Sí, sin la URL, y piensa en el nivel: un
-//     balanceador llama /health cada pocos segundos.
-//   - Las pruebas que ya tienes deben seguir pasando. Necesitarás un doble
-//     de la interfaz que devuelva nil o un error (sin BD, sin Docker).
-//   - HEAD también debe dar 503 cuando la BD no responde.
 
 type response struct {
 	Groups []string `json:"groups"`
 	Status string   `json:"status"`
 }
 
+// pingTimeout acota el ping: un health que tarda lo que tarde la BD no sirve
+// para que un balanceador decida rápido.
 const pingTimeout = 2 * time.Second
 
-// Register añade al mux la ruta GET /actuator/health.
+// Register añade al mux la ruta GET /actuator/health: UP (200) si la BD
+// responde al ping, DOWN (503) si no, como Spring Actuator.
 func Register(mux *http.ServeMux, db Database) {
 	mux.HandleFunc("GET /actuator/health", handleHealth(db))
 }

@@ -1,32 +1,142 @@
-package database
+// [Asistida M03-T01] Paquete database_test (caja negra): dbtest importa
+// database, así que una prueba dentro de `package database` que importe dbtest
+// formaría un ciclo de imports.
+package database_test
 
-import "testing"
+import (
+	"context"
+	"net"
+	"strings"
+	"sync"
+	"testing"
+	"time"
 
-// [Esqueleto M03-T01] Borra los t.Skip al empezar.
-//
-// TestConnect (integración, criterio de aceptación). Con dbtest.New(t),
-//   `SELECT 1` y Scan a un int: debe dar 1. Comprueba también que las
-//   migraciones quedaron aplicadas. Por ejemplo, que la tabla users existe
-//   (to_regclass('public.users') IS NOT NULL).
-//   ⚠️ Ciclo de imports: dbtest importa database. Si esta prueba está en
-//   `package database` e importa dbtest, no compila. Usa `package database_test`
-//   (prueba de caja negra, desde fuera del paquete).
-//
-// TestConnect_Unreachable. Tabla sin Docker, dos filas:
-//   - "nadie escucha". Puerto cerrado (ej. 127.0.0.1:1): la conexión se
-//     rechaza al instante y Connect devuelve error.
-//   - "escucha pero no responde". Abre tú un net.Listen("tcp", "127.0.0.1:0")
-//     que acepta conexiones y nunca contesta. Sin timeout propio, Connect
-//     se queda colgado. Comprueba que falla en un tiempo acotado. Si tu
-//     timeout es parámetro, usa uno corto en la prueba.
-//   - 🔒 En las dos, la URL lleva una contraseña ("secreto-prueba"), y
-//     err.Error() NO debe contenerla.
-//
-// Mutaciones que deben morir:
-//   - Connect sin Ping (devuelve el pool de pgxpool.New directo)
-//   - Connect que mete la URL en el error
-//   - Connect sin timeout propio (usa el ctx tal cual)
-//   - New sin aplicar migraciones
+	"github.com/1franky/nexora-api-go/internal/platform/database"
+	"github.com/1franky/nexora-api-go/internal/platform/database/dbtest"
+)
 
-func TestConnect(t *testing.T)             { t.Skip("TODO(tú)") }
-func TestConnect_Unreachable(t *testing.T) { t.Skip("TODO(tú)") }
+func TestConnect(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+
+	var one int
+	if err := pool.QueryRow(ctx, "SELECT 1").Scan(&one); err != nil {
+		t.Fatalf("SELECT 1: %v", err)
+	}
+	if one != 1 {
+		t.Errorf("SELECT 1 = %d, want 1", one)
+	}
+
+	// Las migraciones quedaron aplicadas: versión 15 (la del último
+	// db/migrations/0000NN) y sin dirty. El número va fijo a propósito: si se
+	// agrega una migración, esta prueba obliga a revisarla.
+	var (
+		version int64
+		dirty   bool
+	)
+	if err := pool.QueryRow(ctx, "SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty); err != nil {
+		t.Fatalf("leer schema_migrations: %v", err)
+	}
+	if version != 15 || dirty {
+		t.Errorf("schema_migrations = (%d, dirty=%v), want (15, false)", version, dirty)
+	}
+
+	var usersTable bool
+	if err := pool.QueryRow(ctx, "SELECT to_regclass('public.users') IS NOT NULL").Scan(&usersTable); err != nil {
+		t.Fatalf("buscar tabla users: %v", err)
+	}
+	if !usersTable {
+		t.Error("la tabla users no existe: ¿se aplicaron las migraciones?")
+	}
+}
+
+func TestConnect_Unreachable(t *testing.T) {
+	const password = "secreto-prueba"
+
+	tests := []struct {
+		name string
+		addr func(t *testing.T) string
+	}{
+		{
+			name: "nadie escucha (puerto cerrado)",
+			addr: func(*testing.T) string { return "127.0.0.1:1" },
+		},
+		{
+			// Acepta la conexión TCP y nunca contesta el handshake de
+			// Postgres: sin timeout propio, Connect esperaría para siempre.
+			name: "escucha pero no responde",
+			addr: silentListener,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			url := "postgres://nexora:" + password + "@" + tt.addr(t) + "/nexora?sslmode=disable"
+
+			// Contexto SIN deadline: el único límite debe ser el de Connect.
+			// Se llama en una goroutine para que, si falta ese límite, la
+			// prueba falle a los 10 s en vez de colgarse hasta el timeout de go test.
+			errCh := make(chan error, 1)
+			go func() {
+				pool, err := database.Connect(context.Background(), url) //nolint:contextcheck // a propósito: sin deadline externo
+				if err == nil {
+					pool.Close()
+				}
+				errCh <- err
+			}()
+
+			var err error
+			select {
+			case err = <-errCh:
+			case <-time.After(10 * time.Second):
+				t.Fatal("Connect sigue esperando tras 10 s: ¿falta el timeout propio?")
+			}
+
+			if err == nil {
+				t.Fatal("Connect() err = nil, want error")
+			}
+			if strings.Contains(err.Error(), password) {
+				t.Errorf("el error expone la contraseña: %v", err)
+			}
+		})
+	}
+}
+
+// silentListener abre un puerto que acepta conexiones y no responde nada.
+func silentListener(t *testing.T) string {
+	t.Helper()
+
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	var (
+		mu    sync.Mutex
+		conns []net.Conn
+	)
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	})
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return // el listener se cerró
+			}
+			mu.Lock()
+			conns = append(conns, conn) // se guarda sin responder nada
+			mu.Unlock()
+		}
+	}()
+
+	return ln.Addr().String()
+}

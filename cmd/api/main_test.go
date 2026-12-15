@@ -26,6 +26,12 @@ func newTestLogger() (*slog.Logger, *bytes.Buffer) {
 	return logger, &buf
 }
 
+// okDB es un doble de health.Database que siempre responde: las pruebas de
+// main no necesitan Postgres.
+type okDB struct{}
+
+func (okDB) Ping(context.Context) error { return nil }
+
 func TestNewServer(t *testing.T) {
 	logger, output := newTestLogger()
 
@@ -33,7 +39,7 @@ func TestNewServer(t *testing.T) {
 		ServerPort: 4321,
 	}
 
-	srv := newServer(cfg, logger)
+	srv := newServer(cfg, logger, okDB{})
 
 	if srv.Addr != ":4321" {
 		t.Errorf("Addr = %q, want %q", srv.Addr, ":4321")
@@ -142,7 +148,7 @@ func TestRun(t *testing.T) {
 		errCh := make(chan error, 1)
 
 		go func() {
-			errCh <- run(ctx, cfg, logger)
+			errCh <- run(ctx, cfg, logger, okDB{})
 		}()
 
 		// Espera a que el servidor realmente esté escuchando.
@@ -184,7 +190,7 @@ func TestRun(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 
-		err = run(ctx, cfg, logger)
+		err = run(ctx, cfg, logger, okDB{})
 		if err == nil {
 			t.Fatal("se esperaba un error al iniciar el servidor")
 		}
