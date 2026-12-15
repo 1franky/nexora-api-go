@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **11 / 68**
+Progreso: **12 / 68**
 
 ---
 
@@ -76,7 +76,7 @@ Progreso: **11 / 68**
 
 ## M03 — Base de datos + Usuarios ⭐⭐
 
-- [ ] **M03-T01 · Pool y migraciones.** `internal/platform/database`: `Connect(ctx, url) (*pgxpool.Pool, error)`
+- [x] **M03-T01 · Pool y migraciones.** `internal/platform/database`: `Connect(ctx, url) (*pgxpool.Pool, error)`
   con ping y timeout. Helper de pruebas que levanta Postgres con testcontainers y aplica
   `db/migrations` con golang-migrate. Health pasa a reportar `DOWN` (503) si la BD no responde.
   - ✅ Una prueba de integración que arranca el contenedor y hace `SELECT 1`.
