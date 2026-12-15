@@ -82,9 +82,10 @@ Se califica de 0 a 10 y se registra abajo.
 | Fecha | Módulo | Preguntas | Kata | Nota | Comentario |
 |---|---|---|---|---|---|
 | 2026-12-08 | M01 · Hola HTTP | 5.5/10 | 9/10 ([#5](https://github.com/1franky/nexora-api-go/pull/5)) | **7.3/10** | Kata excelente: buffer `len(tareas)` contra leaks, `select` sobre el ctx de quien llama. Preguntas flojas al EXPLICAR (por qué la goroutine, qué pasa sin buffer, `Fatalf` en goroutines): sabe hacerlo, le cuesta explicarlo |
+| 2026-12-15 | M02 · Plataforma HTTP | 8.75/10 | 9/10 ([#12](https://github.com/1franky/nexora-api-go/pull/12)) | **8.9/10** | Preguntas mucho mejor que en M01: nil con tipo y panic en goroutine exactos. Faltó precisión en `%v` (`Is` da false) y en por qué envolver ResponseWriter (no expone el status) y `Unwrap`. Kata correcta e idiomática a la primera; −1 por borrar comentarios de revisión en 5 archivos ajenos a la kata |
 
 ### Nivel actual
 
-🌳 **Gopher intermedio** — promedio 15.4/20 en las últimas 5 entregas (16, 16, 14, 16, 15). Las pruebas llegaron a 4 por primera vez (#11) y el manejo de errores es constante. Lo que frena: `make check` en rojo o sin revisar al abrir el PR (#8, #11) y pedir que Claude corrija la ronda 2 (4 de los últimos 5 PRs asistidos).
+🌳 **Gopher intermedio** — promedio 15.4/20 en las últimas 5 entregas (16, 16, 14, 16, 15). Las pruebas llegaron a 4 por primera vez (#11) y el manejo de errores es constante. El cierre de M02 (8.9) mejora claramente al de M01 (7.3): ya explica, no solo hace. Lo que frena: `make check` en rojo o sin revisar al abrir el PR (#8, #11) y pedir que Claude corrija la ronda 2 (4 de los últimos 5 PRs asistidos).
 
 Nota: los criterios que no aplican a una tarea se marcan *n/a* y el total se escala a 20.
