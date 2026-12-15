@@ -15,12 +15,13 @@ import (
 
 	"github.com/1franky/nexora-api-go/internal/health"
 	"github.com/1franky/nexora-api-go/internal/platform/config"
+	"github.com/1franky/nexora-api-go/internal/platform/database"
 	"github.com/1franky/nexora-api-go/internal/platform/httpx"
 )
 
-func newServer(cfg config.Config, logger *slog.Logger) *http.Server {
+func newServer(cfg config.Config, logger *slog.Logger, db health.Database) *http.Server {
 	mux := http.NewServeMux()
-	health.Register(mux)
+	health.Register(mux, db)
 
 	addr := fmt.Sprintf(":%d", cfg.ServerPort)
 
@@ -48,8 +49,8 @@ func newLogger(appEnv string, w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, nil))
 }
 
-func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	srv := newServer(cfg, logger)
+func run(ctx context.Context, cfg config.Config, logger *slog.Logger, db health.Database) error {
+	srv := newServer(cfg, logger, db)
 
 	errCh := make(chan error, 1)
 
@@ -90,7 +91,13 @@ func runApp(cfg config.Config, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	return run(ctx, cfg, logger)
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("initialize database: %w", err)
+	}
+	defer pool.Close()
+
+	return run(ctx, cfg, logger, pool)
 }
 
 func main() {

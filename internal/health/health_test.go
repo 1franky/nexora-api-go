@@ -1,11 +1,14 @@
 package health
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestHealth(t *testing.T) {
@@ -65,7 +68,7 @@ func TestHealth(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mux := http.NewServeMux()
-			Register(mux)
+			Register(mux, fakeDB{})
 
 			req := httptest.NewRequestWithContext(t.Context(), tt.method, tt.path, nil)
 			rec := httptest.NewRecorder()
@@ -93,7 +96,7 @@ func TestHealth(t *testing.T) {
 
 func TestHealth_JSON(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux)
+	Register(mux, fakeDB{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/actuator/health", nil)
 	rec := httptest.NewRecorder()
@@ -116,5 +119,66 @@ func TestHealth_JSON(t *testing.T) {
 
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("decoded response = %+v, want %+v", got, want)
+	}
+}
+
+// fakeDB es un doble de Database. Con slow, el ping no termina hasta que el
+// ctx se cancela (como una BD que no responde) y así prueba el timeout.
+type fakeDB struct {
+	err  error
+	slow bool
+}
+
+func (f fakeDB) Ping(ctx context.Context) error {
+	if f.slow {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return f.err
+}
+
+func TestHealth_Database(t *testing.T) {
+	const (
+		bodyUP   = "{\"groups\":[\"liveness\",\"readiness\"],\"status\":\"UP\"}\n"
+		bodyDOWN = "{\"groups\":[\"liveness\",\"readiness\"],\"status\":\"DOWN\"}\n"
+	)
+
+	tests := []struct {
+		name     string
+		method   string
+		db       fakeDB
+		wantCode int
+		wantBody string
+	}{
+		{name: "BD responde → UP", method: http.MethodGet, db: fakeDB{}, wantCode: http.StatusOK, wantBody: bodyUP},
+		{name: "BD con error → DOWN", method: http.MethodGet, db: fakeDB{err: errors.New("connection refused")}, wantCode: http.StatusServiceUnavailable, wantBody: bodyDOWN},
+		{name: "BD lenta → DOWN por timeout", method: http.MethodGet, db: fakeDB{slow: true}, wantCode: http.StatusServiceUnavailable, wantBody: bodyDOWN},
+		{name: "HEAD con BD caída → 503", method: http.MethodHead, db: fakeDB{err: errors.New("connection refused")}, wantCode: http.StatusServiceUnavailable},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			mux := http.NewServeMux()
+			Register(mux, tt.db)
+
+			// Sin deadline en el request: el límite debe ponerlo el handler.
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, "/actuator/health", nil)
+			rec := httptest.NewRecorder()
+
+			start := time.Now()
+			mux.ServeHTTP(rec, req)
+
+			if elapsed := time.Since(start); elapsed > 2*pingTimeout {
+				t.Errorf("health tardó %v: ¿falta el timeout del ping?", elapsed)
+			}
+			if rec.Code != tt.wantCode {
+				t.Errorf("code = %d, want %d", rec.Code, tt.wantCode)
+			}
+			if tt.wantBody != "" && rec.Body.String() != tt.wantBody {
+				t.Errorf("body = %q, want %q", rec.Body.String(), tt.wantBody)
+			}
+		})
 	}
 }
