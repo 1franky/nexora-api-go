@@ -16,6 +16,8 @@ package m02
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 )
 
 // Op es una operación que puede fallar (una llamada a otro servicio, por ejemplo).
@@ -39,16 +41,20 @@ type AttemptError struct {
 	Err     error // el error de ese intento
 }
 
-// TODO(tú) 1 · Error() con el formato exacto "intento N: <err>" y Unwrap().
-// Piensa: ¿receptor de valor o de puntero? Las pruebas usan errors.As con
-// *AttemptError.
+func (e AttemptError) Error() string {
+	return fmt.Sprintf("intento %d: %v", e.Attempt, e.Err)
+}
+
+func (e AttemptError) Unwrap() error {
+	return e.Err
+}
 
 // Compose aplica los decoradores alrededor de op. El primero de la lista es el
 // más externo: Compose(op, A, B) == A(B(op)).
-//
-// TODO(tú) 2.
 func Compose(op Op, ds ...Decorator) Op {
-	_ = ds // borra esta línea al implementar
+	for _, d := range slices.Backward(ds) {
+		op = d(op)
+	}
 	return op
 }
 
@@ -64,18 +70,58 @@ func Compose(op Op, ds ...Decorator) Op {
 // al Join (para que errors.Is(err, context.Canceled) funcione).
 //
 // No hace falta esperar entre intentos (sin backoff).
-//
-// TODO(tú) 3.
 func WithRetry(maxAttempts int) Decorator {
-	_ = maxAttempts // borra esta línea al implementar
-	return func(op Op) Op { return op }
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+
+	return func(op Op) Op {
+		return func(ctx context.Context) error {
+			attempts := make([]error, 0, maxAttempts)
+
+			for i := 1; i <= maxAttempts; i++ {
+				err := op(ctx)
+
+				// Éxito.
+				if err == nil {
+					return nil
+				}
+
+				// Guardar el error del intento.
+				attempts = append(attempts, &AttemptError{
+					Attempt: i,
+					Err:     err,
+				})
+
+				// Error permanente: no reintentar.
+				if errors.Is(err, ErrPermanent) {
+					break
+				}
+
+				// Contexto cancelado: no reintentar.
+				if ctx.Err() != nil {
+					attempts = append(attempts, ctx.Err())
+					break
+				}
+			}
+
+			return errors.Join(attempts...)
+		}
+	}
 }
 
 // WithRecover convierte un panic de la Op en un error que envuelve ErrPanic e
 // incluye el valor del panic en el texto: "panic en la operación: <valor>".
-//
-// TODO(tú) 4. Pista: una función con resultado NOMBRADO (err error) es la
-// única forma de que un defer cambie lo que la función devuelve.
 func WithRecover() Decorator {
-	return func(op Op) Op { return op }
+	return func(op Op) Op {
+		return func(ctx context.Context) (err error) {
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("%w: %v", ErrPanic, r)
+				}
+			}()
+
+			return op(ctx)
+		}
+	}
 }

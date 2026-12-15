@@ -80,10 +80,6 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	writeAPIError(w, r, status, msg, fieldErrors)
 }
 
-// [Revisión #11] writeAPIError solo ESCRIBE la respuesta; decidir el status y
-// registrar el error es cosa de quien la llama. Se separó de WriteError para
-// que Recover pueda responder el 500 sin que WriteError vuelva a registrarlo
-// (antes un panic dejaba dos logs de error: el del panic y uno inventado).
 func writeAPIError(w http.ResponseWriter, r *http.Request, status int, msg string, fieldErrors []FieldError) {
 	WriteJSON(w, status, APIError{
 		Timestamp:   time.Now().UTC(),
