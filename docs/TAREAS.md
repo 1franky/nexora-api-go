@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **12 / 68**
+Progreso: **13 / 68**
 
 ---
 
@@ -81,14 +81,19 @@ Progreso: **12 / 68**
   `db/migrations` con golang-migrate. Health pasa a reportar `DOWN` (503) si la BD no responde.
   - ✅ Una prueba de integración que arranca el contenedor y hace `SELECT 1`.
   - ✅ `migrate -path db/migrations -database "$DATABASE_URL" version` contra la base de Docker dice `15`.
-- [ ] **M03-T02 · Registro.** `POST /users` (`RegisterUserRequest` → `201 UserResponse`). Email en
+- [x] **M03-T02 · Registro.** `POST /users` (`RegisterUserRequest` → `201 UserResponse`). Email en
   minúsculas y sin espacios, BCrypt, id con `uuid.New()`, `created_at/updated_at` en UTC.
   Email duplicado (sin importar mayúsculas) → `409 "Ya existe una cuenta registrada con ese email."`.
   - ✅ Pruebas de integración: alta OK, duplicado con otra capitalización, validaciones.
   - ✅ Un usuario creado con tu API puede hacer login en el API de Kotlin (BCrypt compatible).
 - [ ] **M03-T03 · Repositorio con interfaces.** El servicio de usuarios depende de una interfaz,
   no de `*pgxpool.Pool`. Prueba unitaria del servicio con un doble en memoria (sin BD).
+  *Ampliada el 2026-12-17: lo de arriba ya quedó en M03-T02 (#15).* Además:
+  reloj inyectable en el servicio (la hora no sale de `time.Now()` directo) y
+  `FindByEmail` en el repositorio (sin distinguir mayúsculas; "no existe" ≠ error de BD), que usará M04-T01.
   - ✅ Explica en el PR por qué la interfaz la declara el **servicio** y no el repositorio.
+  - ✅ La mutación "sin `Truncate`" muere también en macOS, sin depender del reloj real.
+  - ✅ Prueba de integración de `FindByEmail`: encontrado (otra capitalización) y no encontrado.
 
 ## M04 — Autenticación ⭐⭐
 
