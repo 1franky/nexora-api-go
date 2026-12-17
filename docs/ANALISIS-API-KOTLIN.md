@@ -209,3 +209,7 @@ las reglas) y `web/` (controlador REST + DTOs). Los módulos se referencian **po
 | Fechas de "hoy" | JVM con `America/Mexico_City` | `time.LoadLocation` + reloj inyectable para pruebas |
 | Transacciones | `@Transactional` implícito | explícitas: `pool.Begin(ctx)` / `defer tx.Rollback(ctx)` / `tx.Commit(ctx)` |
 | Bloqueo optimista | `@Version` en `accounts` | `UPDATE … SET balance = balance + $1, version = version + 1` |
+  | mayor a 72 | Devuelve 401 Unatorized esto es un bug al no controlar el error| En go esta corregido este error |
+
+
+

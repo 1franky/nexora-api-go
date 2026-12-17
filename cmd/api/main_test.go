@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/1franky/nexora-api-go/internal/platform/config"
 )
 
@@ -31,6 +33,9 @@ func newTestLogger() (*slog.Logger, *bytes.Buffer) {
 type okDB struct{}
 
 func (okDB) Ping(context.Context) error { return nil }
+func (okDB) Exec(_ context.Context, _ string, _ ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errors.New("okDB: Exec no disponible en pruebas")
+}
 
 func TestNewServer(t *testing.T) {
 	logger, output := newTestLogger()

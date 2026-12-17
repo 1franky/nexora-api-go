@@ -17,11 +17,18 @@ import (
 	"github.com/1franky/nexora-api-go/internal/platform/config"
 	"github.com/1franky/nexora-api-go/internal/platform/database"
 	"github.com/1franky/nexora-api-go/internal/platform/httpx"
+	"github.com/1franky/nexora-api-go/internal/users"
 )
 
-func newServer(cfg config.Config, logger *slog.Logger, db health.Database) *http.Server {
+type appDB interface {
+	health.Database
+	users.Database
+}
+
+func newServer(cfg config.Config, logger *slog.Logger, db appDB) *http.Server {
 	mux := http.NewServeMux()
 	health.Register(mux, db)
+	users.RegisterUser(mux, db)
 
 	addr := fmt.Sprintf(":%d", cfg.ServerPort)
 
@@ -49,7 +56,7 @@ func newLogger(appEnv string, w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, nil))
 }
 
-func run(ctx context.Context, cfg config.Config, logger *slog.Logger, db health.Database) error {
+func run(ctx context.Context, cfg config.Config, logger *slog.Logger, db appDB) error {
 	srv := newServer(cfg, logger, db)
 
 	errCh := make(chan error, 1)
