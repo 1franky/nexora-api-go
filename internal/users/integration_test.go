@@ -122,6 +122,15 @@ func TestRegister_OK(t *testing.T) {
 	}
 }
 
+// [Esqueleto M03-T03] TODO(tú) 5 · TestPgUserRepository_FindByEmail (integración).
+//   - dbtest.New(t), un pgUserRepository{db: pool}, guarda un user con Save
+//     (email "ana@example.com") y búscalo como "ANA@Example.com":
+//     encontrado, con TODOS los campos iguales (fechas con Equal).
+//   - Busca "nadie@example.com": "no encontrado" según la forma que elegiste
+//     en el TODO 2, y que NO sea un error de BD.
+//   - Mutaciones que deben morir: WHERE email = $1 (sin lower), devolver
+//     pgx.ErrNoRows tal cual, escanear columnas en otro orden.
+
 func TestRegister_DuplicateEmail(t *testing.T) {
 	pool := dbtest.New(t)
 

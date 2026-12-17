@@ -13,6 +13,16 @@ import (
 	"github.com/1franky/nexora-api-go/internal/platform/apperr"
 )
 
+// [Esqueleto M03-T03] TODO(tú) 4 · Pruebas.
+//   - TestUserService_Create_UsesClock: reloj fijo con nanosegundos →
+//     CreatedAt == UpdatedAt == la hora truncada a µs, y en UTC.
+//     Mutaciones que deben morir (también en macOS): quitar Truncate, usar
+//     time.Now() en vez del campo, CreatedAt ≠ UpdatedAt.
+//   - fakeUserRepository tendrá que implementar FindByEmail. Un doble "en
+//     memoria" de verdad guarda en un map[string]user (clave: email en
+//     minúsculas): Save escribe, FindByEmail lee. Así el doble se comporta
+//     como la BD y no solo cuenta llamadas.
+
 type fakeUserRepository struct {
 	savedUser user
 	saveErr   error
