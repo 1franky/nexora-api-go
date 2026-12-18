@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/1franky/nexora-api-go/internal/platform/config"
@@ -35,6 +36,10 @@ type okDB struct{}
 func (okDB) Ping(context.Context) error { return nil }
 func (okDB) Exec(_ context.Context, _ string, _ ...any) (pgconn.CommandTag, error) {
 	return pgconn.CommandTag{}, errors.New("okDB: Exec no disponible en pruebas")
+}
+func (okDB) QueryRow(_ context.Context, _ string, _ ...any) pgx.Row {
+	// ninguna prueba de este paquete lo llama; si alguna lo hace, devolver nil provoca un panic"
+	return nil
 }
 
 func TestNewServer(t *testing.T) {

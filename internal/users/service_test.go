@@ -13,31 +13,35 @@ import (
 	"github.com/1franky/nexora-api-go/internal/platform/apperr"
 )
 
-// [Esqueleto M03-T03] TODO(tú) 4 · Pruebas.
-//   - TestUserService_Create_UsesClock: reloj fijo con nanosegundos →
-//     CreatedAt == UpdatedAt == la hora truncada a µs, y en UTC.
-//     Mutaciones que deben morir (también en macOS): quitar Truncate, usar
-//     time.Now() en vez del campo, CreatedAt ≠ UpdatedAt.
-//   - fakeUserRepository tendrá que implementar FindByEmail. Un doble "en
-//     memoria" de verdad guarda en un map[string]user (clave: email en
-//     minúsculas): Save escribe, FindByEmail lee. Así el doble se comporta
-//     como la BD y no solo cuenta llamadas.
-
 type fakeUserRepository struct {
-	savedUser user
-	saveErr   error
-	calls     int
+	users   map[string]user
+	saveErr error
+	calls   int
+}
+
+func newFakeUserRepository() *fakeUserRepository {
+	return &fakeUserRepository{
+		users: make(map[string]user),
+	}
 }
 
 func (f *fakeUserRepository) Save(_ context.Context, u user) error {
 	f.calls++
-	f.savedUser = u
-	return f.saveErr
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+
+	f.users[strings.ToLower(u.Email)] = u
+
+	return nil
 }
 
 func TestUserService_Create_OK(t *testing.T) {
-	repo := &fakeUserRepository{}
-	svc := &userService{repository: repo}
+	fixedTime := time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)
+	repo := newFakeUserRepository()
+	svc := newUserService(repo, func() time.Time {
+		return fixedTime
+	})
 
 	req := RegisterUserRequest{
 		Email:       "  Ana@Example.COM ",
@@ -83,7 +87,12 @@ func TestUserService_Create_OK(t *testing.T) {
 		t.Error("CreatedAt must be UTC")
 	}
 
-	if !strings.HasPrefix(repo.savedUser.PasswordHash, "$2a$") {
+	expected := time.Date(2026, 12, 17, 10, 0, 0, 123456000, time.UTC)
+	if !created.CreatedAt.Equal(expected) {
+		t.Errorf("CreatedAt = %v, want %v", created.CreatedAt, expected)
+	}
+
+	if !strings.HasPrefix(created.PasswordHash, "$2a$") {
 		t.Error("PasswordHash must be a bcrypt hash")
 	}
 
@@ -97,12 +106,13 @@ func TestUserService_Create_OK(t *testing.T) {
 
 func TestUserService_Create_RepositoryError(t *testing.T) {
 	expectedErr := errors.New("database unavailable")
+	fixedTime := time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)
 
-	repo := &fakeUserRepository{
-		saveErr: expectedErr,
-	}
-
-	svc := &userService{repository: repo}
+	repo := newFakeUserRepository()
+	repo.saveErr = expectedErr
+	svc := newUserService(repo, func() time.Time {
+		return fixedTime
+	})
 
 	req := RegisterUserRequest{
 		Email:       "ana@example.com",
@@ -118,8 +128,11 @@ func TestUserService_Create_RepositoryError(t *testing.T) {
 }
 
 func TestUserService_Create_PasswordTooLong(t *testing.T) {
-	repo := &fakeUserRepository{}
-	svc := &userService{repository: repo}
+	fixedTime := time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)
+	repo := newFakeUserRepository()
+	svc := newUserService(repo, func() time.Time {
+		return fixedTime
+	})
 
 	req := RegisterUserRequest{
 		Email:       "ana@example.com",

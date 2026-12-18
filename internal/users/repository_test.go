@@ -5,9 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/1franky/nexora-api-go/internal/platform/apperr"
-
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/1franky/nexora-api-go/internal/platform/apperr"
 )
 
 type fakeDatabase struct {
@@ -28,6 +29,11 @@ func (f *fakeDatabase) Exec(
 	f.args = arguments
 
 	return f.commandTag, f.err
+}
+
+func (f *fakeDatabase) QueryRow(_ context.Context, _ string, _ ...any) pgx.Row {
+	// ninguna prueba de este paquete lo llama; si alguna lo hace, devolver nil provoca un panic"
+	return nil
 }
 
 func TestPgUserRepository_Save_OK(t *testing.T) {

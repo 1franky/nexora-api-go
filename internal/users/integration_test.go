@@ -122,15 +122,6 @@ func TestRegister_OK(t *testing.T) {
 	}
 }
 
-// [Esqueleto M03-T03] TODO(tú) 5 · TestPgUserRepository_FindByEmail (integración).
-//   - dbtest.New(t), un pgUserRepository{db: pool}, guarda un user con Save
-//     (email "ana@example.com") y búscalo como "ANA@Example.com":
-//     encontrado, con TODOS los campos iguales (fechas con Equal).
-//   - Busca "nadie@example.com": "no encontrado" según la forma que elegiste
-//     en el TODO 2, y que NO sea un error de BD.
-//   - Mutaciones que deben morir: WHERE email = $1 (sin lower), devolver
-//     pgx.ErrNoRows tal cual, escanear columnas en otro orden.
-
 func TestRegister_DuplicateEmail(t *testing.T) {
 	pool := dbtest.New(t)
 
@@ -183,4 +174,51 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 	if count != 1 {
 		t.Errorf("usuarios registrados = %d, want 1", count)
 	}
+}
+
+func TestPgUserRepository_FindByEmail(t *testing.T) {
+	pool := dbtest.New(t)
+	repo := &pgUserRepository{db: pool}
+	ahora := time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC).
+		UTC().
+		Truncate(time.Microsecond)
+
+	saved := user{
+		ID:           uuid.New(),
+		Email:        "ana@example.com",
+		PasswordHash: "passwordHash",
+		DisplayName:  "ana",
+		Status:       "ACTIVE",
+		CreatedAt:    ahora,
+		UpdatedAt:    ahora,
+	}
+	if err := repo.Save(t.Context(), saved); err != nil {
+		t.Fatalf("Save() = %v", err)
+	}
+
+	t.Run("encontrado con otra capitalización", func(t *testing.T) {
+		got, ok, err := repo.FindByEmail(t.Context(), "ANA@Example.com")
+		if err != nil || !ok {
+			t.Fatalf("FindByEmail() = (_, %v, %v), want (_, true, nil)", ok, err)
+		}
+		if got.CreatedAt.Equal(saved.CreatedAt) {
+			got.CreatedAt = saved.CreatedAt
+		}
+		if got.UpdatedAt.Equal(saved.UpdatedAt) {
+			got.UpdatedAt = saved.UpdatedAt
+		}
+		if got != saved {
+			t.Errorf("got %+v, want %+v", got, saved)
+		}
+	})
+
+	t.Run("no encontrado no es error", func(t *testing.T) {
+		_, ok, err := repo.FindByEmail(t.Context(), "nadie@example.com")
+		if err != nil {
+			t.Fatalf("err = %v, want nil", err) // si devolvieras pgx.ErrNoRows, falla aquí
+		}
+		if ok {
+			t.Error("ok = true, want false")
+		}
+	})
 }
