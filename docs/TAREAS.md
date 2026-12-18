@@ -13,7 +13,7 @@ Convenciones para todas las tareas:
 - `make check` en verde es requisito de todo PR (no se repite en cada tarea).
 - Datos de prueba: [`DATOS-DE-PRUEBA.md`](./DATOS-DE-PRUEBA.md).
 
-Progreso: **13 / 68**
+Progreso: **14 / 68**
 
 ---
 
@@ -86,7 +86,7 @@ Progreso: **13 / 68**
   Email duplicado (sin importar mayúsculas) → `409 "Ya existe una cuenta registrada con ese email."`.
   - ✅ Pruebas de integración: alta OK, duplicado con otra capitalización, validaciones.
   - ✅ Un usuario creado con tu API puede hacer login en el API de Kotlin (BCrypt compatible).
-- [ ] **M03-T03 · Repositorio con interfaces.** El servicio de usuarios depende de una interfaz,
+- [x] **M03-T03 · Repositorio con interfaces.** El servicio de usuarios depende de una interfaz,
   no de `*pgxpool.Pool`. Prueba unitaria del servicio con un doble en memoria (sin BD).
   *Ampliada el 2026-12-17: lo de arriba ya quedó en M03-T02 (#15).* Además:
   reloj inyectable en el servicio (la hora no sale de `time.Now()` directo) y
