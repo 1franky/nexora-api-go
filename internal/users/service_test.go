@@ -14,20 +14,34 @@ import (
 )
 
 type fakeUserRepository struct {
-	savedUser user
-	saveErr   error
-	calls     int
+	users   map[string]user
+	saveErr error
+	calls   int
+}
+
+func newFakeUserRepository() *fakeUserRepository {
+	return &fakeUserRepository{
+		users: make(map[string]user),
+	}
 }
 
 func (f *fakeUserRepository) Save(_ context.Context, u user) error {
 	f.calls++
-	f.savedUser = u
-	return f.saveErr
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+
+	f.users[strings.ToLower(u.Email)] = u
+
+	return nil
 }
 
 func TestUserService_Create_OK(t *testing.T) {
-	repo := &fakeUserRepository{}
-	svc := &userService{repository: repo}
+	fixedTime := time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)
+	repo := newFakeUserRepository()
+	svc := newUserService(repo, func() time.Time {
+		return fixedTime
+	})
 
 	req := RegisterUserRequest{
 		Email:       "  Ana@Example.COM ",
@@ -73,7 +87,12 @@ func TestUserService_Create_OK(t *testing.T) {
 		t.Error("CreatedAt must be UTC")
 	}
 
-	if !strings.HasPrefix(repo.savedUser.PasswordHash, "$2a$") {
+	expected := time.Date(2026, 12, 17, 10, 0, 0, 123456000, time.UTC)
+	if !created.CreatedAt.Equal(expected) {
+		t.Errorf("CreatedAt = %v, want %v", created.CreatedAt, expected)
+	}
+
+	if !strings.HasPrefix(created.PasswordHash, "$2a$") {
 		t.Error("PasswordHash must be a bcrypt hash")
 	}
 
@@ -87,12 +106,13 @@ func TestUserService_Create_OK(t *testing.T) {
 
 func TestUserService_Create_RepositoryError(t *testing.T) {
 	expectedErr := errors.New("database unavailable")
+	fixedTime := time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)
 
-	repo := &fakeUserRepository{
-		saveErr: expectedErr,
-	}
-
-	svc := &userService{repository: repo}
+	repo := newFakeUserRepository()
+	repo.saveErr = expectedErr
+	svc := newUserService(repo, func() time.Time {
+		return fixedTime
+	})
 
 	req := RegisterUserRequest{
 		Email:       "ana@example.com",
@@ -108,8 +128,11 @@ func TestUserService_Create_RepositoryError(t *testing.T) {
 }
 
 func TestUserService_Create_PasswordTooLong(t *testing.T) {
-	repo := &fakeUserRepository{}
-	svc := &userService{repository: repo}
+	fixedTime := time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)
+	repo := newFakeUserRepository()
+	svc := newUserService(repo, func() time.Time {
+		return fixedTime
+	})
 
 	req := RegisterUserRequest{
 		Email:       "ana@example.com",

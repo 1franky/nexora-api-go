@@ -5,19 +5,17 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/1franky/nexora-api-go/internal/platform/apperr"
 )
 
-// Database es lo único que users necesita de la base para exec
+// Database es lo único que users necesita de la base (exec y QueryRow)
 // *pgxpool.Pool la cumple sin declararlo (las interfaces en Go son implícitas).
 type Database interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
-}
-
-type userRepository interface {
-	Save(ctx context.Context, u user) error
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 // pgUserRepository implementa userRepository con Postgres.
@@ -39,4 +37,31 @@ func (s *pgUserRepository) Save(ctx context.Context, u user) error {
 		return fmt.Errorf("insertar usuario: %w", err)
 	}
 	return nil
+}
+
+func (s *pgUserRepository) FindByEmail(ctx context.Context, email string) (user, bool, error) {
+	var u user
+	err := s.db.QueryRow(ctx,
+		`SELECT id, email, password_hash, display_name, status, created_at, updated_at
+         FROM users
+         WHERE lower(email) = lower($1)`,
+		email,
+	).Scan(
+		&u.ID,
+		&u.Email,
+		&u.PasswordHash,
+		&u.DisplayName,
+		&u.Status,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user{}, false, nil
+	}
+
+	if err != nil {
+		return user{}, false, fmt.Errorf("buscar usuario por email: %w", err)
+	}
+
+	return u, true, nil
 }
