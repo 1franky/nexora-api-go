@@ -17,6 +17,8 @@ package m03
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"time"
 )
 
@@ -34,22 +36,46 @@ type Loader interface {
 // adapta una función a http.Handler.
 type LoaderFunc func(ctx context.Context, key string) (string, error)
 
-// TODO(tú) 1 · Haz que LoaderFunc cumpla Loader (un método de una línea).
+func (f LoaderFunc) Load(ctx context.Context, key string) (string, error) {
+	return f(ctx, key)
+}
 
 // Cache guarda en memoria lo que devuelve el Loader durante ttl.
 // Es seguro para uso concurrente.
 type Cache struct {
-	// TODO(tú) 2 · Campos: el loader, el ttl, el reloj (func() time.Time),
-	// las entradas (valor + cuándo vence) y lo necesario para que varias
-	// goroutines puedan llamar a Get a la vez sin data race.
+	mu     sync.Mutex
+	loader Loader
+	ttl    time.Duration
+	now    func() time.Time
+	items  map[string]entry
+}
+
+type entry struct {
+	value     string
+	expiresAt time.Time
 }
 
 // New arma un Cache. Hace panic si loader o now son nil, o si ttl <= 0:
 // son errores de quien arma el programa, no de los datos.
 func New(loader Loader, ttl time.Duration, now func() time.Time) *Cache {
-	// TODO(tú) 3 · Valida, inicializa TODO lo que lo necesite y devuelve.
-	_, _, _ = loader, ttl, now // bórralo al implementar (solo calla al linter)
-	panic("TODO")
+	if loader == nil {
+		panic("loader no puede ser nil")
+	}
+
+	if now == nil {
+		panic("now no puede ser nil")
+	}
+
+	if ttl <= 0 {
+		panic("ttl debe ser mayor que cero")
+	}
+
+	return &Cache{
+		loader: loader,
+		ttl:    ttl,
+		now:    now,
+		items:  make(map[string]entry),
+	}
 }
 
 // Get devuelve el valor de key:
@@ -63,13 +89,58 @@ func New(loader Loader, ttl time.Duration, now func() time.Time) *Cache {
 // Una entrada vence cuando now() >= vencimiento (en el instante exacto del
 // vencimiento ya NO sirve).
 func (c *Cache) Get(ctx context.Context, key string) (string, bool, error) {
-	// TODO(tú) 4
-	_, _ = ctx, key // bórralo al implementar (solo calla al linter)
-	panic("TODO")
+	c.mu.Lock()
+
+	// 1. Consultar si existe una entrada válida.
+	if item, ok := c.items[key]; ok {
+		if c.now().Before(item.expiresAt) {
+			c.mu.Unlock()
+			return item.value, true, nil
+		}
+		// 2. Si venció, eliminarla.
+		delete(c.items, key)
+	}
+
+	c.mu.Unlock()
+
+	// 3. Consultar el origen de datos.
+	value, err := c.loader.Load(ctx, key)
+
+	if err != nil {
+		// 4. Si no existe, no es un error para quien llama.
+		if errors.Is(err, ErrNotFound) {
+			return "", false, nil
+		}
+
+		// 5. Otros errores se envuelven conservando el original.
+		return "", false, fmt.Errorf("cargando clave %q: %w", key, err)
+	}
+
+	// 6. Guardar el resultado con su vencimiento.
+	c.mu.Lock()
+	c.items[key] = entry{
+		value:     value,
+		expiresAt: c.now().Add(c.ttl),
+	}
+	c.mu.Unlock()
+
+	return value, true, nil
 }
 
 // Purge borra las entradas vencidas y devuelve cuántas borró.
 func (c *Cache) Purge() int {
-	// TODO(tú) 5
-	panic("TODO")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	now := c.now()
+	deleted := 0
+
+	for key, item := range c.items {
+		if !now.Before(item.expiresAt) {
+			delete(c.items, key)
+			deleted++
+		}
+	}
+
+	return deleted
 }
