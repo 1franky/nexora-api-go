@@ -36,6 +36,7 @@ type Loader interface {
 // adapta una función a http.Handler.
 type LoaderFunc func(ctx context.Context, key string) (string, error)
 
+// Load retorna la funcion
 func (f LoaderFunc) Load(ctx context.Context, key string) (string, error) {
 	return f(ctx, key)
 }
