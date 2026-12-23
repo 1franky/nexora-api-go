@@ -86,6 +86,7 @@ Se califica de 0 a 10 y se registra abajo.
 |---|---|---|---|---|---|
 | 2026-12-08 | M01 · Hola HTTP | 5.5/10 | 9/10 ([#5](https://github.com/1franky/nexora-api-go/pull/5)) | **7.3/10** | Kata excelente: buffer `len(tareas)` contra leaks, `select` sobre el ctx de quien llama. Preguntas flojas al EXPLICAR (por qué la goroutine, qué pasa sin buffer, `Fatalf` en goroutines): sabe hacerlo, le cuesta explicarlo |
 | 2026-12-15 | M02 · Plataforma HTTP | 8.75/10 | 9/10 ([#12](https://github.com/1franky/nexora-api-go/pull/12)) | **8.9/10** | Preguntas mucho mejor que en M01: nil con tipo y panic en goroutine exactos. Faltó precisión en `%v` (`Is` da false) y en por qué envolver ResponseWriter (no expone el status) y `Unwrap`. Kata correcta e idiomática a la primera; −1 por borrar comentarios de revisión en 5 archivos ajenos a la kata |
+| 2026-12-22 | M03 · Base de datos + Usuarios | 7.75/10 | 8/10 ([#17](https://github.com/1franky/nexora-api-go/pull/17)) | **7.9/10** | Kata correcta a la primera (mutex sin retenerlo durante `Load`, mismo criterio `>=` en `Get` y `Purge`, `New` inicializa el map); −1 por CI/`make check` en rojo (doc comment de `LoaderFunc.Load`). Preguntas: muy buena la 3 (quién traduce `ErrNoRows`); a medias la 4 (no explicó por qué sobrevivía en macOS) y la 5 (faltó el paso a paso A/B de la carrera); la 1 sin nombrar la satisfacción implícita. Estilo de 3–5 distinto al habitual; se le pidió declarar si usó asistente |
 
 ### Nivel actual
 
