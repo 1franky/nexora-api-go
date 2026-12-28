@@ -79,17 +79,24 @@ migrate-version: ## Versión de migraciones según golang-migrate
 kotlin-build: ## Construye la imagen del API Kotlin desde $(KOTLIN_REPO)
 	docker build -t nexora-api-kotlin:local $(KOTLIN_REPO)
 
-kotlin-up: ## API Kotlin en :3005 contra la misma base (Flyway apagado)
+kotlin-up: ## API Kotlin en :3005 contra la misma base (Flyway y validación de esquema apagados)
 	@docker image inspect nexora-api-kotlin:local >/dev/null 2>&1 || $(MAKE) kotlin-build
 	-docker rm -f nexora-kotlin-ref >/dev/null 2>&1
 	docker run -d --name nexora-kotlin-ref -p 127.0.0.1:3005:3005 \
 		-e SPRING_PROFILES_ACTIVE=dev -e SPRING_FLYWAY_ENABLED=false \
+		-e SPRING_JPA_HIBERNATE_DDL_AUTO=none \
 		-e DB_URL=jdbc:postgresql://host.docker.internal:5433/nexora \
 		-e DB_USERNAME=nexora -e DB_PASSWORD=nexora \
 		-e JWT_SECRET="$(JWT_SECRET)" \
 		-e NEXORA_SAT_ENCRYPTION_KEY="$(NEXORA_SAT_ENCRYPTION_KEY)" \
 		nexora-api-kotlin:local
-	@until curl -sf localhost:3005/actuator/health >/dev/null; do sleep 2; done
+	@until curl -sf localhost:3005/actuator/health >/dev/null; do \
+		if [ "$$(docker inspect -f '{{.State.Running}}' nexora-kotlin-ref 2>/dev/null)" != "true" ]; then \
+			echo "El contenedor nexora-kotlin-ref se detuvo; últimas líneas del log:" >&2; \
+			docker logs --tail 40 nexora-kotlin-ref >&2; exit 1; \
+		fi; \
+		sleep 2; \
+	done
 	@echo "API Kotlin lista en http://localhost:3005"
 
 kotlin-down: ## Detiene el API Kotlin
